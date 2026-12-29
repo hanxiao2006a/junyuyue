@@ -10,6 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Apply icon pack
+        run: |
+          if [ -f junyuyue-icon-pack.zip ]; then
+            rm -rf icon_extract && mkdir icon_extract
+            unzip -o junyuyue-icon-pack.zip -d icon_extract
+            if [ -d icon_extract/junyuyue ]; then
+              cp -a icon_extract/junyuyue/. ./
+            else
+              cp -a icon_extract/. ./
+            fi
+            rm -rf icon_extract junyuyue-icon-pack.zip
+          fi
+          find android/app/src/main/res -maxdepth 2 | sort
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -17,45 +30,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Extract source and commit it
-        run: |
-          if [ ! -d android ] && [ -f junyuyue-v100-full.zip ]; then
-            rm -rf src_extract && mkdir src_extract
-            unzip -o junyuyue-v100-full.zip -d src_extract
-            if [ ! -d src_extract/android ]; then
-              count=$(find src_extract -mindepth 1 -maxdepth 1 | wc -l)
-              if [ "$count" = "1" ]; then
-                d=$(find src_extract -mindepth 1 -maxdepth 1 -type d)
-                if [ -n "$d" ]; then cp -a "$d"/. src_extract/ && rm -rf "$d"; fi
-              fi
-            fi
-            cp -a src_extract/. ./
-            rm -rf src_extract
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git diff --cached --quiet || git commit -m "Add extracted junyuyue source [skip ci]"
-            git push || true
-          fi
-          find . -maxdepth 3 -type f -not -path './.git/*' | sort | head -n 100
       - name: Build debug APK
+        run: cd android && gradle :app:assembleDebug --stacktrace
+      - name: Commit icon changes
         run: |
-          ROOT=$(find . -path ./.git -prune -o \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print | head -n 1)
-          ROOT=$(dirname "$ROOT")
-          echo "Android root: $ROOT"
-          cd "$ROOT"
-          if [ -f gradlew ]; then chmod +x gradlew && ./gradlew assembleDebug --stacktrace; else gradle assembleDebug --stacktrace; fi
-          APK=$(find . -name '*.apk' | head -n 1)
-          echo "APK: $APK"
-          test -n "$APK"
-          cp "$APK" "$GITHUB_WORKSPACE/junyuyue-debug.apk"
-          ls -lh "$GITHUB_WORKSPACE/junyuyue-debug.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: junyuyue-apk
-          path: junyuyue-debug.apk
-      - name: Publish APK to Release
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- android junyuyue-icon-pack.zip
+          if ! git diff --cached --quiet; then
+            git commit -m "君语悦 v1.0.4 更换图标 [skip ci]"
+            git push
+          fi
+      - name: Publish release v1.0.4
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.3 junyuyue-debug.apk --title "君语悦 v1.0.3" --notes "Debug APK built by GitHub Actions (JDK 17, assembleDebug)." || gh release upload v1.0.3 junyuyue-debug.apk --clobber
+          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          echo "APK: $apk"
+          cp "$apk" junyuyue-v1.0.4.apk
+          if gh release view v1.0.4 >/dev/null 2>&1; then
+            gh release upload v1.0.4 junyuyue-v1.0.4.apk --clobber
+          else
+            gh release create v1.0.4 junyuyue-v1.0.4.apk --title "君语悦 v1.0.4" --notes "君语悦 v1.0.4：更换应用图标。"
+          fi
