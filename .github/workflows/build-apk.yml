@@ -34,23 +34,14 @@ jobs:
         run: cd android && gradle :app:assembleDebug --stacktrace
       - name: Commit icon changes
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- android/app/src/main junyuyue-icon-pack.zip
-          git status --short
-          if ! git diff --cached --quiet; then
-            git commit -m "君语悦 v1.0.4 更换图标 [skip ci]"
-            git push origin HEAD:main
-          fi
-      - name: Publish release v1.0.4
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -n 1)
-          echo "APK: $apk"
-          cp "$apk" junyuyue-v1.0.4.apk
-          if gh release view v1.0.4 >/dev/null 2>&1; then
-            gh release upload v1.0.4 junyuyue-v1.0.4.apk --clobber
-          else
-            gh release create v1.0.4 junyuyue-v1.0.4.apk --title "君语悦 v1.0.4" --notes "君语悦 v1.0.4：更换应用图标。"
-          fi
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git diff --cached --quiet || git commit -m "apply icon pack [skip ci]"
+          git push || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.5
+          name: 君语悦 v1.0.5
+          body: 君语悦 v1.0.5
+          files: android/app/build/outputs/apk/debug/junyuyue-v105-debug.apk
