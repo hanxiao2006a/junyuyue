@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
@@ -53,6 +56,90 @@ val Brand = Color(0xFF6558D3)
 val Bg = Color(0xFFF7F8FA)
 val CardBorder = Color(0xFFE3E6EE)
 
+/** 12种按钮颜色（设置→按钮颜色，选一种全App按钮统一变色） */
+val ButtonColors: List<Pair<String, Color>> = listOf(
+    "蓝紫" to Color(0xFF6558D3), "天蓝" to Color(0xFF1E88E5),
+    "青绿" to Color(0xFF00A896), "翠绿" to Color(0xFF2EAB66),
+    "金黄" to Color(0xFFF2A900), "橙色" to Color(0xFFF06423),
+    "中国红" to Color(0xFFD93A2B), "玫红" to Color(0xFFE91E63),
+    "粉色" to Color(0xFFFF7BAC), "紫色" to Color(0xFF8E44AD),
+    "深蓝" to Color(0xFF283593), "墨灰" to Color(0xFF455A64)
+)
+
+/** 当前按钮颜色编号（全局状态，改了全App立即变色） */
+object UiState {
+    var buttonColorIndex by mutableStateOf(0)
+    val buttonColor: Color get() = ButtonColors[buttonColorIndex.coerceIn(0, 11)].second
+}
+
+/** 12种点击音效（程序合成，不占安装包；设置里点选试听） */
+object ClickSounds {
+    val names = listOf(
+        "清脆", "金币", "木鱼", "水滴", "铃铛", "鼓点",
+        "电音", "气泡", "叮咚", "风铃", "按键", "成功"
+    )
+    // 每种音效 = 一串音符（频率Hz, 时长ms）
+    private val patterns: List<List<Pair<Double, Int>>> = listOf(
+        listOf(1568.0 to 70),                                            // 清脆
+        listOf(988.0 to 60, 1319.0 to 140),                              // 金币
+        listOf(392.0 to 90),                                             // 木鱼
+        listOf(1175.0 to 50, 880.0 to 90),                               // 水滴
+        listOf(2093.0 to 180),                                           // 铃铛
+        listOf(147.0 to 110),                                            // 鼓点
+        listOf(880.0 to 45, 1175.0 to 45, 1568.0 to 80),                 // 电音
+        listOf(659.0 to 40, 988.0 to 70),                                // 气泡
+        listOf(1047.0 to 90, 784.0 to 130),                              // 叮咚
+        listOf(1568.0 to 70, 2093.0 to 70, 2637.0 to 120),               // 风铃
+        listOf(740.0 to 35),                                             // 按键
+        listOf(784.0 to 70, 988.0 to 70, 1175.0 to 160)                  // 成功
+    )
+
+    fun play(index: Int) {
+        val notes = patterns[index.coerceIn(0, 11)]
+        Thread {
+            try {
+                val rate = 44100
+                val totalMs = notes.sumOf { it.second }
+                val samples = ShortArray(rate * totalMs / 1000)
+                var pos = 0
+                for ((freq, ms) in notes) {
+                    val n = rate * ms / 1000
+                    for (i in 0 until n) {
+                        if (pos >= samples.size) break
+                        val t = i.toDouble() / rate
+                        val env = 1.0 - i.toDouble() / n
+                        samples[pos++] =
+                            (kotlin.math.sin(2 * Math.PI * freq * t) * env * 0.55 * Short.MAX_VALUE)
+                                .toInt().toShort()
+                    }
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(rate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(samples, 0, samples.size)
+                track.play()
+                Thread.sleep(totalMs + 120L)
+                track.release()
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+}
+
 object ShortcutBus {
     var onTranslate: (() -> Unit)? = null
 }
@@ -75,7 +162,7 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_T -> { ShortcutBus.onTranslate?.invoke(); return true }
-                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.0", Toast.LENGTH_SHORT).show(); return true }
+                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.3", Toast.LENGTH_SHORT).show(); return true }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -83,19 +170,28 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun EqualButtons(labels: List<String>, selected: Int = -1, onClick: (Int) -> Unit) {
+fun EqualButtons(labels: List<String>, selected: Int = -1, playSound: Boolean = true,
+                 onClick: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    val btnColor = UiState.buttonColor
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { i, label ->
             Button(
-                onClick = { onClick(i) },
+                onClick = {
+                    if (playSound) {
+                        val s = Store(ctx)
+                        if (s.clickSoundOn) ClickSounds.play(s.clickSoundIndex)
+                    }
+                    onClick(i)
+                },
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (i == selected) Brand else Color.White,
+                    containerColor = if (i == selected) btnColor else btnColor.copy(alpha = 0.12f),
                     contentColor = if (i == selected) Color.White else Color(0xFF222233)
                 ),
                 border = if (i == selected) null else
-                    androidx.compose.foundation.BorderStroke(1.dp, CardBorder),
+                    androidx.compose.foundation.BorderStroke(1.dp, btnColor.copy(alpha = 0.35f)),
                 contentPadding = PaddingValues(horizontal = 2.dp)
             ) { Text(label, fontSize = 14.sp, maxLines = 1) }
         }
@@ -140,6 +236,7 @@ fun LangPicker(label: String, code: String, includeAuto: Boolean, onPick: (Strin
 fun App(sharedText: String) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
+    LaunchedEffect(Unit) { UiState.buttonColorIndex = store.buttonColorIndex }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(if (sharedText.isNotEmpty()) 1 else 0) }
     var input by remember { mutableStateOf(sharedText) }
@@ -201,15 +298,19 @@ fun App(sharedText: String) {
                         Box(
                             Modifier.weight(1f).height(52.dp)
                                 .background(
-                                    if (tab == i) Brand.copy(alpha = 0.14f) else Color.Transparent,
+                                    if (tab == i) UiState.buttonColor.copy(alpha = 0.16f)
+                                    else Color.Transparent,
                                     RoundedCornerShape(12.dp)
                                 )
-                                .clickable { tab = i },
+                                .clickable {
+                                    if (store.clickSoundOn) ClickSounds.play(store.clickSoundIndex)
+                                    tab = i
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 label, fontSize = 14.sp,
-                                color = if (tab == i) Brand else Color(0xFF555566),
+                                color = if (tab == i) UiState.buttonColor else Color(0xFF555566),
                                 fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -224,7 +325,8 @@ fun App(sharedText: String) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("君语悦", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Brand)
+                Text("君语悦", fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    color = UiState.buttonColor)
                 Spacer(Modifier.width(8.dp))
                 Text("实时翻译 · 字幕 · OCR", fontSize = 13.sp, color = Color(0xFF777788))
             }
@@ -362,7 +464,10 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.0.0（2026-12-29）\n" +
+                    "君语悦 v1.0.3（2026-12-30）\n" +
+                    "更新：接入Gemma本地小模型（设置→Gemma本地模型，下载/导入后断网翻译）；按钮颜色12种；点击音效12种；" +
+                        "语音字幕改连续听声服务：没字幕只有外语声音时自动识别、自动翻译中文、悬浮窗显示，一句翻完自动接着听；" +
+                        "含v1.0.1本机离线引擎修复。\n" +
                         "逆向 LunaTranslator（Windows视觉小说翻译）重做移动版。\n" +
                         "开发进度：文本多引擎翻译、OCR拍照/相册、屏幕捕获框选区域实时字幕+悬浮窗、" +
                         "语音识别翻译+TTS、历史收藏、Anki导出、设置/帮助/一键分享已完成。\n" +
@@ -373,7 +478,7 @@ fun App(sharedText: String) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "君语悦 v1.0.0 开发者文档：见App内说明，作者QQ 710013903")
+                    copyToClipboard(ctx, "君语悦 v1.0.3 开发者文档：见App内说明，作者QQ 710013903")
                     showDev = false
                 }) { Text("复制导出") }
             },
@@ -574,92 +679,83 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
              onResult: (String, String) -> Unit, onStatus: (String) -> Unit,
              speak: (String) -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var heard by remember { mutableStateOf("") }
-    var translated by remember { mutableStateOf("") }
-    var listening by remember { mutableStateOf(false) }
-    var autoSpeak by remember { mutableStateOf(false) }
-    val recognizer = remember {
-        if (SpeechRecognizer.isRecognitionAvailable(ctx))
-            SpeechRecognizer.createSpeechRecognizer(ctx) else null
-    }
-    DisposableEffect(Unit) { onDispose { recognizer?.destroy() } }
+    var heard by remember { mutableStateOf(VoiceBus.heard) }
+    var translated by remember { mutableStateOf(VoiceBus.translated) }
+    var running by remember { mutableStateOf(VoiceBus.running) }
+    var autoSpeak by remember { mutableStateOf(store.voiceAutoSpeak) }
 
-    fun translateHeard(text: String) {
-        scope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    Translator.translate(text, fromLang, toLang, store)
-                }
-                translated = result
-                store.addHistory(HistoryItem(text, result, fromLang, toLang, System.currentTimeMillis()))
-                onResult(text, result)
-                if (autoSpeak) speak(result)
-            } catch (e: Exception) {
-                onStatus("翻译失败：${e.message}")
-            }
+    DisposableEffect(Unit) {
+        VoiceBus.listener = {
+            heard = VoiceBus.heard
+            translated = VoiceBus.translated
+            running = VoiceBus.running
+            if (VoiceBus.heard.isNotEmpty() && VoiceBus.translated.isNotEmpty())
+                onResult(VoiceBus.heard, VoiceBus.translated)
         }
+        onDispose { VoiceBus.listener = null }
     }
 
     val micPerm = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (!granted) onStatus("没给麦克风权限，语音用不了") }
+    ) { granted -> if (!granted) onStatus("没给麦克风权限，语音字幕用不了") }
+    val notifPerm = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     SectionCard("语音字幕翻译（没字幕只有声音时用）") {
-        Text("点开始说话，识别成文字后自动翻译。看电影时把手机放音箱旁效果更好；" +
-            "识别语言跟随文本页「从」语言，自动检测时按英语听。",
-            fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp)
+        Text(
+            "听外国电影/视频的声音，自动识别成文字、自动翻译成中文，译文悬浮窗显示在视频上。" +
+                "一句翻完自动接着听下一句，不用反复点。\n" +
+                "用法：先开悬浮窗权限→点开始→切到电影，把声音外放（戴耳机手机听不到）。" +
+                "识别语言跟随文本页「从」语言；选「自动检测」时手机支持就自动识别语言，不支持按英语听。",
+            fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("译文自动朗读", Modifier.weight(1f))
-            Switch(autoSpeak, { autoSpeak = it })
+            Switch(autoSpeak, { autoSpeak = it; store.voiceAutoSpeak = it })
         }
-        if (!listening) {
-            EqualButtons(listOf("开始听声翻译"), 0) {
-                if (recognizer == null) {
-                    onStatus("这台手机没有语音识别服务")
-                } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
-                    micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                } else {
-                    recognizer.setRecognitionListener(object : RecognitionListener {
-                        override fun onResults(results: Bundle?) {
-                            listening = false
-                            val text = results?.getStringArrayList(
-                                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                            if (text.isNotEmpty()) { heard = text; translateHeard(text) }
-                        }
-                        override fun onPartialResults(partial: Bundle?) {
-                            val text = partial?.getStringArrayList(
-                                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                            if (text.isNotEmpty()) heard = text
-                        }
-                        override fun onError(error: Int) {
-                            listening = false
-                            onStatus("语音识别出错（代码$error），再试一次")
-                        }
-                        override fun onReadyForSpeech(params: Bundle?) { onStatus("正在听…") }
-                        override fun onBeginningOfSpeech() {}
-                        override fun onRmsChanged(rmsdB: Float) {}
-                        override fun onBufferReceived(buffer: ByteArray?) {}
-                        override fun onEndOfSpeech() {}
-                        override fun onEvent(eventType: Int, params: Bundle?) {}
-                    })
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                            if (fromLang == "auto") "en-US" else fromLang)
-                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        EqualButtons(listOf("开启悬浮窗权限", "只开悬浮窗")) { i ->
+            if (i == 0) {
+                if (Settings.canDrawOverlays(ctx)) onStatus("悬浮窗权限已开启")
+                else ctx.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${ctx.packageName}"))
+                )
+            } else {
+                if (Settings.canDrawOverlays(ctx)) {
+                    ctx.startService(Intent(ctx, OverlayService::class.java))
+                    onStatus("悬浮窗已打开，可拖动，长按关闭")
+                } else onStatus("先开启悬浮窗权限")
+            }
+        }
+        if (!running) {
+            EqualButtons(listOf("开始语音字幕翻译"), 0) {
+                when {
+                    !Settings.canDrawOverlays(ctx) -> onStatus("先开启悬浮窗权限再开始")
+                    ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED ->
+                        micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                    else -> {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED
+                        ) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        ctx.startService(Intent(ctx, OverlayService::class.java))
+                        ContextCompat.startForegroundService(
+                            ctx, Intent(ctx, VoiceSubtitleService::class.java))
+                        running = true
+                        onStatus("语音字幕已开始，切到电影外放声音看悬浮译文")
                     }
-                    listening = true
-                    recognizer.startListening(intent)
                 }
             }
         } else {
-            EqualButtons(listOf("停止")) {
-                recognizer?.stopListening()
-                listening = false
+            EqualButtons(listOf("停止语音字幕")) {
+                ctx.startService(Intent(ctx, VoiceSubtitleService::class.java).apply {
+                    action = "STOP"
+                })
+                ctx.stopService(Intent(ctx, OverlayService::class.java))
+                running = false
+                onStatus("语音字幕已停止")
             }
         }
         if (heard.isNotEmpty()) Text("听到：$heard", fontSize = 15.sp, lineHeight = 24.sp)
@@ -754,13 +850,45 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
     var alpha by remember { mutableStateOf(store.overlayAlpha.toFloat()) }
     var autoCopy by remember { mutableStateOf(store.autoCopy) }
     var showOriginal by remember { mutableStateOf(store.showOriginal) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var gemmaStatus by remember { mutableStateOf(GemmaLocal.statusText(ctx)) }
+    var gemmaUrl by remember { mutableStateOf(store.gemmaUrl) }
+    var gemmaToken by remember { mutableStateOf(store.gemmaHfToken) }
+    var gemmaBusy by remember { mutableStateOf(false) }
+    val pickGemma = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && !gemmaBusy) {
+            gemmaBusy = true; gemmaStatus = "导入Gemma模型中…"
+            scope.launch {
+                try {
+                    val name = withContext(Dispatchers.IO) {
+                        GemmaLocal.importFromUri(ctx, uri) { gemmaStatus = it }
+                    }
+                    gemmaStatus = "导入完成：$name。已切到Gemma本地引擎。"
+                    onEngine("gemma")
+                } catch (e: Exception) {
+                    gemmaStatus = "导入失败：${e.message}"
+                } finally { gemmaBusy = false }
+            }
+        }
+    }
+    var colorIndex by remember { mutableStateOf(store.buttonColorIndex) }
+    var soundIndex by remember { mutableStateOf(store.clickSoundIndex) }
+    var soundOn by remember { mutableStateOf(store.clickSoundOn) }
 
     SectionCard("翻译引擎") {
-        EqualButtons(listOf("Google免费", "MyMemory免费", "大模型"),
-            listOf("google", "mymemory", "llm").indexOf(engine).coerceAtLeast(0)) { i ->
-            onEngine(listOf("google", "mymemory", "llm")[i])
+        EqualButtons(listOf("本机离线", "Google", "MyMemory"),
+            listOf("mlkit", "google", "mymemory").indexOf(engine)) { i ->
+            onEngine(listOf("mlkit", "google", "mymemory")[i])
         }
-        Text("免费引擎需联网；大模型更准，需自己填Key（DeepSeek/通义/OpenAI兼容接口都可）。",
+        EqualButtons(listOf("Gemma本地", "大模型"),
+            listOf("gemma", "llm").indexOf(engine)) { i ->
+            onEngine(listOf("gemma", "llm")[i])
+            if (i == 0) gemmaStatus = GemmaLocal.statusText(ctx)
+        }
+        Text("本机离线：首次用每种语言下载约30MB模型（需联网一次），之后断网也能翻、无额度。Gemma本地：手机里跑Gemma小模型，断网翻译、无额度，需先在下方下载/导入模型。Google/MyMemory需联网且可能被限流。大模型更准，需自己填Key。",
             fontSize = 13.sp, color = Color(0xFF666677))
         OutlinedTextField(apiKey, { apiKey = it; store.apiKey = it },
             Modifier.fillMaxWidth(), label = { Text("大模型 API Key") }, singleLine = true)
@@ -768,6 +896,102 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             Modifier.fillMaxWidth(), label = { Text("接口地址 Base URL") }, singleLine = true)
         OutlinedTextField(apiModel, { apiModel = it; store.apiModel = it },
             Modifier.fillMaxWidth(), label = { Text("模型名 Model") }, singleLine = true)
+    }
+    SectionCard("Gemma本地模型") {
+        Text(gemmaStatus, fontSize = 14.sp, color = Color(0xFF333344))
+        Text("怎么接：①点「下载Gemma」下 ${GemmaLocal.DEFAULT_MODEL_NAME}（${GemmaLocal.APPROX_SIZE}，建议WiFi+开VPN），或点「导入模型文件」选已下载的 gemma3-1b-it-int4.task；②下载/导入完自动切到Gemma本地引擎；③之后断网也能翻。首次翻译加载模型要等几秒。HF下载若被拒：先到 huggingface.co/litert-community/Gemma3-1B-IT 登录同意Gemma条款，生成Token填下方再下；或浏览器下好文件再导入。",
+            fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
+        EqualButtons(listOf("下载Gemma", "导入模型文件")) { i ->
+            if (!gemmaBusy) {
+                if (i == 1) pickGemma.launch(arrayOf("*/*"))
+                else {
+                    gemmaBusy = true; gemmaStatus = "开始下载Gemma（${GemmaLocal.APPROX_SIZE}）…"
+                    scope.launch {
+                        try {
+                            val name = withContext(Dispatchers.IO) {
+                                GemmaLocal.download(ctx, gemmaUrl, gemmaToken) { gemmaStatus = it }
+                            }
+                            gemmaStatus = "下载完成：$name。已切到Gemma本地引擎，可断网翻译。"
+                            onEngine("gemma")
+                        } catch (e: Exception) {
+                            gemmaStatus = "下载失败：${e.message}"
+                        } finally { gemmaBusy = false }
+                    }
+                }
+            }
+        }
+        EqualButtons(listOf("测试Gemma", "删除模型")) { i ->
+            if (!gemmaBusy) {
+                if (i == 1) {
+                    GemmaLocal.delete(ctx)
+                    gemmaStatus = "模型已删除。" + GemmaLocal.statusText(ctx)
+                } else {
+                    gemmaBusy = true; gemmaStatus = "Gemma测试中（首次加载模型较慢）…"
+                    scope.launch {
+                        try {
+                            val out = withContext(Dispatchers.IO) {
+                                GemmaLocal.translate(ctx, "Hello, how are you today?", "en", "zh-CN")
+                            }
+                            gemmaStatus = "Gemma测试成功：Hello, how are you today? → $out"
+                            onEngine("gemma")
+                        } catch (e: Exception) {
+                            gemmaStatus = "Gemma测试失败：${e.message}"
+                        } finally { gemmaBusy = false }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(gemmaUrl, { gemmaUrl = it; store.gemmaUrl = it },
+            Modifier.fillMaxWidth(), label = { Text("Gemma模型下载地址") }, singleLine = true)
+        OutlinedTextField(gemmaToken, { gemmaToken = it; store.gemmaHfToken = it },
+            Modifier.fillMaxWidth(), label = { Text("Hugging Face Token（下载被拒时填）") }, singleLine = true)
+    }
+    SectionCard("按钮颜色（12种）") {
+        Text("点一种，全App按钮立即统一变色。当前：${ButtonColors[colorIndex].first}",
+            fontSize = 13.sp, color = Color(0xFF666677))
+        ButtonColors.chunked(4).forEachIndexed { row, chunk ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                chunk.forEachIndexed { col, (name, color) ->
+                    val idx = row * 4 + col
+                    Button(
+                        onClick = {
+                            colorIndex = idx
+                            store.buttonColorIndex = idx
+                            UiState.buttonColorIndex = idx
+                            if (soundOn) ClickSounds.play(soundIndex)
+                        },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = color, contentColor = Color.White
+                        ),
+                        border = if (idx == colorIndex)
+                            androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF222233))
+                        else null,
+                        contentPadding = PaddingValues(horizontal = 2.dp)
+                    ) {
+                        Text(if (idx == colorIndex) "✓$name" else name,
+                            fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+    SectionCard("点击音效（12种）") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("按钮点击音效", Modifier.weight(1f))
+            Switch(soundOn, { soundOn = it; store.clickSoundOn = it })
+        }
+        Text("点一种立即试听，之后所有按钮都是这个声音。当前：${ClickSounds.names[soundIndex]}",
+            fontSize = 13.sp, color = Color(0xFF666677))
+        ClickSounds.names.chunked(4).forEachIndexed { row, chunk ->
+            EqualButtons(chunk, if (soundIndex / 4 == row) soundIndex % 4 else -1,
+                playSound = false) { col ->
+                soundIndex = row * 4 + col
+                store.clickSoundIndex = soundIndex
+                ClickSounds.play(soundIndex)
+            }
+        }
     }
     SectionCard("显示与字幕") {
         Text("译文字号：${fontSize.toInt()}")
@@ -788,14 +1012,16 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             "文本：输入/粘贴/分享进来，点翻译。\n" +
                 "OCR：拍照或选图识别文字再翻译。\n" +
                 "字幕：选区域→开悬浮窗权限→开始实时字幕→切到电影。\n" +
-                "语音：没字幕时听声出字幕翻译。\n" +
+                "语音：没字幕只有声音时，语音页开悬浮窗权限→开始语音字幕翻译→切到电影外放，自动识别翻译悬浮显示。\n" +
+                "Gemma本地：设置→Gemma本地模型下载/导入模型，再选Gemma本地引擎，断网翻译。\n" +
+                "按钮颜色/点击音效：设置里各12种，点选立即生效，音效可关。\n" +
                 "历史：点记录回填，星标收藏，可导出Anki。\n" +
                 "快捷键（外接键盘）：Ctrl+T翻译，Ctrl+L版本。\n" +
                 "说明：手机沙盒不能像电脑版那样注入游戏取字，君语悦用屏幕识别替代，效果一样看译文。",
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.0.0，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.0.3，已是最新（发布页有新版时会提示）")
         }
     }
 }

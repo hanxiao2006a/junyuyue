@@ -11,6 +11,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
 
 data class Lang(val code: String, val name: String, val locale: Locale)
 
@@ -41,10 +47,11 @@ data class HistoryItem(
 )
 
 class Store(ctx: Context) {
+    val appContext: Context = ctx.applicationContext
     val prefs: SharedPreferences = ctx.getSharedPreferences("junyuyue", Context.MODE_PRIVATE)
 
     var engine: String
-        get() = prefs.getString("engine", "google") ?: "google"
+        get() = prefs.getString("engine", "mlkit") ?: "mlkit"
         set(v) = prefs.edit().putString("engine", v).apply()
     var fromLang: String
         get() = prefs.getString("fromLang", "auto") ?: "auto"
@@ -79,6 +86,29 @@ class Store(ctx: Context) {
     var showOriginal: Boolean
         get() = prefs.getBoolean("showOriginal", true)
         set(v) = prefs.edit().putBoolean("showOriginal", v).apply()
+    /** 按钮颜色编号 0–11（12种，设置里选，全App按钮生效） */
+    var buttonColorIndex: Int
+        get() = prefs.getInt("buttonColorIndex", 0).coerceIn(0, 11)
+        set(v) = prefs.edit().putInt("buttonColorIndex", v.coerceIn(0, 11)).apply()
+    /** 点击音效编号 0–11（12种，设置里选并试听） */
+    var clickSoundIndex: Int
+        get() = prefs.getInt("clickSoundIndex", 0).coerceIn(0, 11)
+        set(v) = prefs.edit().putInt("clickSoundIndex", v.coerceIn(0, 11)).apply()
+    var clickSoundOn: Boolean
+        get() = prefs.getBoolean("clickSoundOn", true)
+        set(v) = prefs.edit().putBoolean("clickSoundOn", v).apply()
+    /** Gemma本地模型下载地址（可改） */
+    var gemmaUrl: String
+        get() = prefs.getString("gemmaUrl", GemmaLocal.DEFAULT_URL) ?: GemmaLocal.DEFAULT_URL
+        set(v) = prefs.edit().putString("gemmaUrl", v).apply()
+    /** Hugging Face Token（下载Gemma gated模型时用，可空） */
+    var gemmaHfToken: String
+        get() = prefs.getString("gemmaHfToken", "") ?: ""
+        set(v) = prefs.edit().putString("gemmaHfToken", v).apply()
+    /** 语音字幕译文自动朗读 */
+    var voiceAutoSpeak: Boolean
+        get() = prefs.getBoolean("voiceAutoSpeak", false)
+        set(v) = prefs.edit().putBoolean("voiceAutoSpeak", v).apply()
 
     fun history(): MutableList<HistoryItem> {
         val raw = prefs.getString("history", "[]") ?: "[]"
@@ -151,11 +181,67 @@ object Translator {
     }
 
     private fun myMemory(text: String, from: String, to: String): String {
-        val f = if (from == "auto") "en" else from
+        fun code(c: String) = when (c) { "zh-CN" -> "zh"; "auto" -> detectLang(text); else -> c }
         val q = URLEncoder.encode(text, "UTF-8")
-        val url = "https://api.mymemory.translated.net/get?q=$q&langpair=$f|$to"
+        val pair = URLEncoder.encode("${code(from)}|${code(to)}", "UTF-8")
+        val url = "https://api.mymemory.translated.net/get?q=$q&langpair=$pair"
         val obj = JSONObject(httpGet(url))
-        return obj.getJSONObject("responseData").getString("translatedText")
+        val out = obj.getJSONObject("responseData").getString("translatedText")
+        if (out.contains("MYMEMORY WARNING") || out.contains("QUERY LENGTH LIMIT"))
+            throw Exception("MyMemory免费额度已用完")
+        return out
+    }
+
+    /** Heuristic source-language detection for auto mode. */
+    fun detectLang(text: String): String {
+        var han = 0; var kana = 0; var hangul = 0; var cyr = 0; var arab = 0; var thai = 0
+        for (ch in text) when (ch.code) {
+            in 0x4E00..0x9FFF -> han++
+            in 0x3040..0x30FF -> kana++
+            in 0xAC00..0xD7AF -> hangul++
+            in 0x0400..0x04FF -> cyr++
+            in 0x0600..0x06FF -> arab++
+            in 0x0E00..0x0E7F -> thai++
+        }
+        return when {
+            kana > 0 -> "ja"; hangul > 0 -> "ko"; thai > 0 -> "th"
+            arab > 0 -> "ar"; cyr > 0 -> "ru"; han > 0 -> "zh-CN"; else -> "en"
+        }
+    }
+
+    /** On-device ML Kit translation. First use per language pair downloads
+     *  a ~30MB model (needs network once); afterwards fully offline,
+     *  no API key, no quota. This is the reliable default engine. */
+    private fun mlkit(text: String, from: String, to: String): String {
+        val srcCode = if (from == "auto") detectLang(text) else from
+        val src = TranslateLanguage.fromLanguageTag(srcCode)
+            ?: throw Exception("本机引擎不支持源语言 $srcCode")
+        val dst = TranslateLanguage.fromLanguageTag(to)
+            ?: throw Exception("本机引擎不支持目标语言 $to")
+        if (src == dst) return text
+        val options = TranslatorOptions.Builder()
+            .setSourceLanguage(src).setTargetLanguage(dst).build()
+        val client = Translation.getClient(options)
+        try {
+            val latch = CountDownLatch(1)
+            var result: String? = null
+            var error: Exception? = null
+            client.downloadModelIfNeeded(DownloadConditions.Builder().build())
+                .addOnSuccessListener {
+                    client.translate(text)
+                        .addOnSuccessListener { result = it; latch.countDown() }
+                        .addOnFailureListener { error = it; latch.countDown() }
+                }
+                .addOnFailureListener { error = it; latch.countDown() }
+            if (!latch.await(180, TimeUnit.SECONDS))
+                throw Exception("本机模型下载超时，请检查网络后重试（只需下载一次）")
+            error?.let { throw Exception("本机翻译失败：${it.message}") }
+            val out = result?.trim().orEmpty()
+            if (out.isEmpty()) throw Exception("本机翻译无结果")
+            return out
+        } finally {
+            client.close()
+        }
     }
 
     private fun llm(text: String, from: String, to: String, store: Store): String {
@@ -196,22 +282,29 @@ object Translator {
         }
     }
 
-    /** Blocking call; run on IO dispatcher. Falls back across free engines. */
+    /** Blocking call; run on IO dispatcher.
+     *  Selected engine first, then every other free engine, so a blocked
+     *  or quota-exhausted online engine never leaves the user with nothing. */
     fun translate(text: String, from: String, to: String, store: Store): String {
         val t = text.trim()
         if (t.isEmpty()) return ""
-        return when (store.engine) {
-            "mymemory" -> try {
-                myMemory(t, from, to)
+        if (store.engine == "llm") return llm(t, from, to, store)
+        if (store.engine == "gemma") return GemmaLocal.translate(store.appContext, t, from, to)
+        val order = listOf(store.engine, "mlkit", "google", "mymemory").distinct()
+        val errors = mutableListOf<String>()
+        for (eng in order) {
+            try {
+                val out = when (eng) {
+                    "mlkit" -> mlkit(t, from, to)
+                    "mymemory" -> myMemory(t, from, to)
+                    else -> google(t, from, to)
+                }
+                if (out.isNotBlank()) return out
+                errors.add("$eng 无结果")
             } catch (e: Exception) {
-                google(t, from, to)
-            }
-            "llm" -> llm(t, from, to, store)
-            else -> try {
-                google(t, from, to)
-            } catch (e: Exception) {
-                myMemory(t, from, to)
+                errors.add("$eng：${e.message}")
             }
         }
+        throw Exception("全部引擎失败（${errors.joinToString("；")}）。请检查网络后重试")
     }
 }

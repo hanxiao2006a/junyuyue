@@ -16,9 +16,14 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -262,6 +267,198 @@ class CaptureService : Service() {
         virtualDisplay?.release()
         projection?.stop()
         imageReader?.close()
+        super.onDestroy()
+    }
+}
+
+/** Shared voice-subtitle state between voice service and UI. */
+object VoiceBus {
+    @Volatile var heard: String = ""
+    @Volatile var translated: String = ""
+    @Volatile var running: Boolean = false
+    var listener: (() -> Unit)? = null
+    fun publish(h: String, t: String) {
+        heard = h
+        translated = t
+        listener?.invoke()
+    }
+}
+
+/**
+ * Continuous voice-subtitle service: no on-screen subtitles, only foreign
+ * audio. Listens with the microphone (speaker playback), recognizes each
+ * sentence, auto-translates to the target language (Chinese by default),
+ * shows it in the floating window, then automatically listens again.
+ * Runs as a microphone foreground service so it keeps working after the
+ * user switches to the movie/game app. Note: headphones = mic hears
+ * nothing; recognition language follows Store.fromLang, "auto" requests
+ * device language detection (API 33+) and falls back to English.
+ */
+class VoiceSubtitleService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    @Volatile private var active = false
+    private var lastFinal = ""
+    private var errorStreak = 0
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "STOP") {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (active) return START_NOT_STICKY
+        active = true
+        VoiceBus.running = true
+        startForegroundWithNotification()
+        tts = TextToSpeech(this) { }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            OverlayService.update("君语悦：这台手机没有语音识别服务，语音字幕用不了")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(listener)
+        OverlayService.update("君语悦语音字幕：正在听声音…（外放电影声音，拖动移动，长按关闭）")
+        handler.post { startListening() }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundWithNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel("voice", "语音字幕", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, "voice") else @Suppress("DEPRECATION") Notification.Builder(this)
+        val notif = builder
+            .setContentTitle("君语悦语音字幕运行中")
+            .setContentText("正在听声音识别并翻译成字幕")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(2, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(2, notif)
+        }
+    }
+
+    private fun startListening() {
+        if (!active) return
+        val store = Store(this)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE,
+                if (store.fromLang == "auto") "en-US" else store.fromLang)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (store.fromLang == "auto" && Build.VERSION.SDK_INT >= 33) {
+                // Ask the device recognition service to detect the spoken
+                // language itself (supported on some devices only).
+                putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+            }
+        }
+        try {
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            scheduleRestart(1200)
+        }
+    }
+
+    private fun scheduleRestart(delayMs: Long) {
+        if (!active) return
+        handler.postDelayed({ startListening() }, delayMs)
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onResults(results: Bundle?) {
+            errorStreak = 0
+            val text = results?.getStringArrayList(
+                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+            val detected = results?.getString("android.speech.extra.DETECTED_LANGUAGE")
+            if (text.isNotEmpty() && text != lastFinal) {
+                lastFinal = text
+                translateAndShow(text, detected)
+            }
+            scheduleRestart(350)
+        }
+
+        override fun onPartialResults(partial: Bundle?) {
+            val text = partial?.getStringArrayList(
+                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                VoiceBus.publish(text, VoiceBus.translated)
+                OverlayService.update("听到的原文：$text")
+            }
+        }
+
+        override fun onError(error: Int) {
+            // 6=没听清超时 7=没匹配到语音：电影里很常见，自动接着听
+            errorStreak++
+            val delay = when {
+                error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 400L
+                errorStreak > 8 -> 4000L
+                else -> 1200L
+            }
+            if (errorStreak == 9) {
+                OverlayService.update(
+                    "君语悦语音字幕：一直没听清，请把手机靠近音箱、声音外放，或在文本页选对识别语言")
+            }
+            scheduleRestart(delay)
+        }
+
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private fun translateAndShow(text: String, detectedLang: String?) {
+        io.execute {
+            val store = Store(this)
+            val from = when {
+                store.fromLang != "auto" -> store.fromLang
+                !detectedLang.isNullOrBlank() ->
+                    detectedLang.substringBefore('-').lowercase()
+                else -> "auto"
+            }
+            val translated = try {
+                Translator.translate(text, from, store.toLang, store)
+            } catch (e: Exception) {
+                "翻译失败：${e.message}"
+            }
+            val show = if (store.showOriginal) "$text\n$translated" else translated
+            OverlayService.update(show)
+            VoiceBus.publish(text, translated)
+            SubtitleBus.publish(text, translated)
+            store.addHistory(
+                HistoryItem(text, translated, from, store.toLang, System.currentTimeMillis()))
+            if (store.voiceAutoSpeak) {
+                tts?.language = Langs.byCode(store.toLang).locale
+                tts?.speak(translated, TextToSpeech.QUEUE_FLUSH, null, "junyuyue-voice")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        active = false
+        VoiceBus.running = false
+        VoiceBus.listener?.invoke()
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        recognizer?.destroy()
+        recognizer = null
+        tts?.shutdown()
+        tts = null
         super.onDestroy()
     }
 }
