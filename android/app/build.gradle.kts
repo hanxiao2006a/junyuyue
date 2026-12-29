@@ -12,8 +12,8 @@ android {
         applicationId = "com.han.junyuyue"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     signingConfigs {
@@ -62,4 +62,8 @@ dependencies {
     // ML Kit on-device OCR（中文+拉丁，离线）
     implementation("com.google.mlkit:text-recognition:16.0.0")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
+    // ML Kit on-device translation (offline after one-time model download)
+    implementation("com.google.mlkit:translate:17.0.3")
+    // Gemma本地小模型推理（MediaPipe LLM Inference，模型文件用户下载/导入，不打包）
+    implementation("com.google.mediapipe:tasks-genai:0.10.35")
 }
