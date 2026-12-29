@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_T -> { ShortcutBus.onTranslate?.invoke(); return true }
-                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.3", Toast.LENGTH_SHORT).show(); return true }
+                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.5", Toast.LENGTH_SHORT).show(); return true }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -464,8 +464,8 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.0.3（2026-12-30）\n" +
-                    "更新：接入Gemma本地小模型（设置→Gemma本地模型，下载/导入后断网翻译）；按钮颜色12种；点击音效12种；" +
+                    "君语悦 v1.0.5（2026-12-30）\n" +
+                    "更新：语音字幕修复没听清（完整语言码、错误码中文提示、识别服务卡死自动重建、网络/语言不支持自动切本机离线识别、麦克风音量检测显示）；接入Gemma本地小模型（设置→Gemma本地模型，下载/导入后断网翻译）；按钮颜色12种；点击音效12种；" +
                         "语音字幕改连续听声服务：没字幕只有外语声音时自动识别、自动翻译中文、悬浮窗显示，一句翻完自动接着听；" +
                         "含v1.0.1本机离线引擎修复。\n" +
                         "逆向 LunaTranslator（Windows视觉小说翻译）重做移动版。\n" +
@@ -478,7 +478,7 @@ fun App(sharedText: String) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "君语悦 v1.0.3 开发者文档：见App内说明，作者QQ 710013903")
+                    copyToClipboard(ctx, "君语悦 v1.0.5 开发者文档：见App内说明，作者QQ 710013903")
                     showDev = false
                 }) { Text("复制导出") }
             },
@@ -707,7 +707,8 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
             "听外国电影/视频的声音，自动识别成文字、自动翻译成中文，译文悬浮窗显示在视频上。" +
                 "一句翻完自动接着听下一句，不用反复点。\n" +
                 "用法：先开悬浮窗权限→点开始→切到电影，把声音外放（戴耳机手机听不到）。" +
-                "识别语言跟随文本页「从」语言；选「自动检测」时手机支持就自动识别语言，不支持按英语听。",
+                "识别语言跟随文本页「从」语言；选「自动检测」时手机支持就自动识别语言，不支持按英语听。" +
+                "视频本身有字幕时，用「实时字幕」框选字幕识别更准；语音适合没字幕只有声音。",
             fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1021,7 +1022,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.0.3，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.0.5，已是最新（发布页有新版时会提示）")
         }
     }
 }

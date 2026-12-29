@@ -300,8 +300,16 @@ class VoiceSubtitleService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     @Volatile private var active = false
+    @Volatile private var listening = false
     private var lastFinal = ""
     private var errorStreak = 0
+    private var lastError = 0
+    private var maxRms = -10f
+    private var lastRmsShowAt = 0L
+    private var onDeviceMode = false
+    private var modeSwitches = 0
+    private var langTagIndex = 0
+    private var sessionStartedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -320,11 +328,55 @@ class VoiceSubtitleService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer?.setRecognitionListener(listener)
+        createRecognizer()
         OverlayService.update("君语悦语音字幕：正在听声音…（外放电影声音，拖动移动，长按关闭）")
         handler.post { startListening() }
+        handler.postDelayed(watchdog, 20000)
         return START_NOT_STICKY
+    }
+
+    private fun createRecognizer() {
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        try { recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = if (onDeviceMode && Build.VERSION.SDK_INT >= 31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        else SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer?.setRecognitionListener(listener)
+        listening = false
+    }
+
+    /** 识别语言完整标签：旧版只传 en/ja 等短码，部分手机识别服务不认、直接没匹配。 */
+    private fun langTags(fromLang: String): List<String> = when (fromLang) {
+        "auto", "en" -> listOf("en-US", "en-GB", "en")
+        "zh-CN" -> listOf("zh-CN", "zh")
+        "ja" -> listOf("ja-JP", "ja")
+        "ko" -> listOf("ko-KR", "ko")
+        "fr" -> listOf("fr-FR", "fr")
+        "de" -> listOf("de-DE", "de")
+        "es" -> listOf("es-ES", "es")
+        "ru" -> listOf("ru-RU", "ru")
+        "it" -> listOf("it-IT", "it")
+        "pt" -> listOf("pt-PT", "pt-BR", "pt")
+        "ar" -> listOf("ar-SA", "ar")
+        "th" -> listOf("th-TH", "th")
+        "vi" -> listOf("vi-VN", "vi")
+        else -> listOf(fromLang)
+    }
+
+    private fun errorName(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "网络超时（识别服务连不上，检查网络/VPN）"
+        SpeechRecognizer.ERROR_NETWORK -> "网络错误（识别服务连不上，检查网络/VPN）"
+        SpeechRecognizer.ERROR_AUDIO -> "录音失败（麦克风被占用或被系统拦截）"
+        SpeechRecognizer.ERROR_SERVER -> "识别服务器错误"
+        SpeechRecognizer.ERROR_CLIENT -> "识别服务异常（已自动重建）"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听到说话声"
+        SpeechRecognizer.ERROR_NO_MATCH -> "听到了声音但没识别出文字"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "识别服务忙（已自动重试）"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "麦克风权限不足"
+        12 -> "手机识别服务不支持这个语言"
+        13 -> "这个语言的识别包还没下载"
+        else -> "识别错误"
     }
 
     private fun startForegroundWithNotification() {
@@ -349,38 +401,65 @@ class VoiceSubtitleService : Service() {
     }
 
     private fun startListening() {
-        if (!active) return
+        if (!active || listening) return
         val store = Store(this)
+        val tags = langTags(store.fromLang)
+        val tag = tags[langTagIndex.coerceIn(0, tags.size - 1)]
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                if (store.fromLang == "auto") "en-US" else store.fromLang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            if (store.fromLang == "auto" && Build.VERSION.SDK_INT >= 33) {
-                // Ask the device recognition service to detect the spoken
-                // language itself (supported on some devices only).
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            // 电影台词停顿多：放宽静音判定，别一句没说完就超时判没听清
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 8000L)
+            if (store.fromLang == "auto" && Build.VERSION.SDK_INT >= 33 && !onDeviceMode) {
                 putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
             }
         }
         try {
+            maxRms = -10f
+            sessionStartedAt = System.currentTimeMillis()
             recognizer?.startListening(intent)
+            listening = true
         } catch (_: Exception) {
-            scheduleRestart(1200)
+            listening = false
+            createRecognizer()
+            scheduleRestart(1500)
         }
     }
 
     private fun scheduleRestart(delayMs: Long) {
         if (!active) return
-        handler.postDelayed({ startListening() }, delayMs)
+        handler.removeCallbacks(restartRunnable)
+        handler.postDelayed(restartRunnable, delayMs)
+    }
+
+    private val restartRunnable = Runnable { startListening() }
+
+    /** 看门狗：识别服务卡死（20秒无任何回调）就重建再听，旧版会一直假装在听。 */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!active) return
+            if (listening && System.currentTimeMillis() - sessionStartedAt > 25000) {
+                createRecognizer()
+                startListening()
+            }
+            handler.postDelayed(this, 20000)
+        }
     }
 
     private val listener = object : RecognitionListener {
         override fun onResults(results: Bundle?) {
+            listening = false
             errorStreak = 0
             val text = results?.getStringArrayList(
-                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             val detected = results?.getString("android.speech.extra.DETECTED_LANGUAGE")
             if (text.isNotEmpty() && text != lastFinal) {
                 lastFinal = text
@@ -391,32 +470,85 @@ class VoiceSubtitleService : Service() {
 
         override fun onPartialResults(partial: Bundle?) {
             val text = partial?.getStringArrayList(
-                SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+                SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
             if (text.isNotEmpty()) {
+                errorStreak = 0
                 VoiceBus.publish(text, VoiceBus.translated)
                 OverlayService.update("听到的原文：$text")
             }
         }
 
         override fun onError(error: Int) {
-            // 6=没听清超时 7=没匹配到语音：电影里很常见，自动接着听
+            listening = false
             errorStreak++
-            val delay = when {
-                error == SpeechRecognizer.ERROR_NO_MATCH ||
-                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 400L
-                errorStreak > 8 -> 4000L
-                else -> 1200L
+            lastError = error
+            val store = Store(this@VoiceSubtitleService)
+            // 语言不支持/语言包没下：换下一个语言标签再试
+            if ((error == 12 || error == 13) &&
+                langTagIndex < langTags(store.fromLang).size - 1) {
+                langTagIndex++
+                errorStreak = 0
+                OverlayService.update("君语悦语音字幕：换识别语言标签重试…")
+                scheduleRestart(600)
+                return
             }
-            if (errorStreak == 9) {
+            // 网络/语言类错误连错3次：切本机离线识别（不用网络），再不行切回
+            if (errorStreak == 3 && modeSwitches < 2 &&
+                (error == SpeechRecognizer.ERROR_NETWORK ||
+                    error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                    error == 12 || error == 13) &&
+                Build.VERSION.SDK_INT >= 31 &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this@VoiceSubtitleService)
+            ) {
+                onDeviceMode = !onDeviceMode
+                modeSwitches++
+                errorStreak = 0
+                createRecognizer()
                 OverlayService.update(
-                    "君语悦语音字幕：一直没听清，请把手机靠近音箱、声音外放，或在文本页选对识别语言")
+                    if (onDeviceMode) "君语悦语音字幕：已切换本机离线识别，继续听…"
+                    else "君语悦语音字幕：已切回系统识别服务，继续听…")
+                scheduleRestart(800)
+                return
+            }
+            // 服务忙/异常或连错6次：销毁重建识别器（旧版不重建会一直没听清）
+            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                error == SpeechRecognizer.ERROR_CLIENT || errorStreak % 6 == 0) {
+                createRecognizer()
+            }
+            if (errorStreak == 3 || errorStreak == 6 || errorStreak == 9 ||
+                errorStreak % 12 == 0) {
+                val vol = if (maxRms > 2f) "麦克风有声音（音量${maxRms.toInt()}）"
+                    else "麦克风几乎没声音（音量${maxRms.toInt()}），声音外放并调大"
+                OverlayService.update(
+                    "君语悦语音字幕：${errorName(error)}（错误码$error）。$vol；" +
+                        "有字幕的视频用「实时字幕」框选字幕更准")
+            }
+            val delay = when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH,
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 500L
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1800L
+                else -> if (errorStreak > 8) 3000L else 1200L
             }
             scheduleRestart(delay)
         }
 
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onReadyForSpeech(params: Bundle?) {
+            sessionStartedAt = System.currentTimeMillis()
+        }
+        override fun onBeginningOfSpeech() {
+            sessionStartedAt = System.currentTimeMillis()
+        }
+        override fun onRmsChanged(rmsdB: Float) {
+            if (rmsdB > maxRms) maxRms = rmsdB
+            val now = System.currentTimeMillis()
+            if (errorStreak >= 3 && now - lastRmsShowAt > 4000) {
+                lastRmsShowAt = now
+                OverlayService.update(
+                    "君语悦语音字幕：正在听…麦克风音量${maxRms.toInt()}" +
+                        "（${errorName(lastError)}，错误码$lastError）")
+            }
+        }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -451,6 +583,7 @@ class VoiceSubtitleService : Service() {
 
     override fun onDestroy() {
         active = false
+        listening = false
         VoiceBus.running = false
         VoiceBus.listener?.invoke()
         handler.removeCallbacksAndMessages(null)
