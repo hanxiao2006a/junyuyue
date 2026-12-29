@@ -1,0 +1,33 @@
+name: iOS 未签名构建（君语悦）
+on:
+  workflow_dispatch:
+  push:
+    paths: ["apple/**", ".github/workflows/ios-build.yml"]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 XcodeGen 并生成工程
+        working-directory: apple
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: 未签名编译（仅验证源码可编译，不能直接装机）
+        working-directory: apple
+        run: |
+          xcodebuild -project Junyuyue.xcodeproj -scheme Junyuyue \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -derivedDataPath build build
+      - name: 打包未签名 .app
+        working-directory: apple
+        run: |
+          APP=$(find build -name "Junyuyue.app" -maxdepth 6 | head -1)
+          echo "APP=$APP"
+          ditto -c -k --keepParent "$APP" Junyuyue-unsigned-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Junyuyue-unsigned
+          path: apple/Junyuyue-unsigned-app.zip
+          if-no-files-found: error

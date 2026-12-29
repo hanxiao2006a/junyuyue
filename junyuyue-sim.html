@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>君语悦 · 模拟测试页（安卓+苹果）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#17172e;color:#eee;padding:20px 12px 40px}
+h1{text-align:center;font-size:24px}h1 .gold{color:#E8B84B}
+.sub{text-align:center;color:#b9bce0;font-size:13px;margin:8px auto 6px;max-width:860px;line-height:1.6}
+.legend{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:10px 0 18px}
+.legend button{background:#26264a;color:#eee;border:1px solid #44447a;border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer;min-height:44px}
+.legend button:hover{background:#34346a}
+.phones{display:flex;gap:28px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.phone-wrap{text-align:center}
+.phone-label{font-size:16px;font-weight:700;margin-bottom:10px}
+.phone-label span{color:#E8B84B;font-size:13px;font-weight:400}
+.phone{width:375px;max-width:94vw;height:760px;background:#F4F5FB;color:#1C1E2E;border:10px solid #0b0b18;border-radius:46px;overflow:hidden;display:flex;flex-direction:column;position:relative;text-align:left;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:130px;height:24px;background:#0b0b18;border-radius:0 0 16px 16px;z-index:5}
+.ios .notch{width:110px;height:28px;border-radius:14px;top:8px}
+.status{display:flex;justify-content:space-between;padding:8px 20px 2px;font-size:12px;color:#6B6F8A}
+.appbar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#5B5BD6,#3D3DA8);color:#fff}
+.appbar .logo{font-size:19px;font-weight:800}.appbar .logo b{color:#E8B84B}
+.appbar .pagetitle{flex:1;text-align:center;font-size:16px;font-weight:700}
+.appbar button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:9px;min-width:44px;height:36px;font-size:15px;cursor:pointer;padding:0 10px}
+.scene{flex:1;overflow-y:auto;padding:14px 14px 18px}
+.bottomnav{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #E2E4F2}
+.bottomnav button{border:0;background:none;padding:9px 0 11px;font-size:13px;color:#6B6F8A;cursor:pointer;min-height:56px}
+.bottomnav button .ic{display:block;font-size:19px;line-height:1.25}
+.bottomnav button.on{color:#5B5BD6;font-weight:800}
+.card{background:#fff;border:1px solid #E2E4F2;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px rgba(30,30,80,.06)}
+.card h3{font-size:16px;margin-bottom:8px}.muted{color:#6B6F8A;font-size:13px;line-height:1.6}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.btn{height:48px;border-radius:14px;border:1px solid #E2E4F2;background:#fff;color:#1C1E2E;font-size:15px;font-weight:700;cursor:pointer;width:100%}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:linear-gradient(90deg,#5B5BD6,#3D3DA8);color:#fff;border:0;height:52px;font-size:16px}
+.btn.gold{background:#E8B84B;border:0;color:#3a2c00}
+.btn.danger{color:#D64545}
+.btn.on{background:#5B5BD6;color:#fff;border-color:#5B5BD6}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.entry{height:86px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:16px}
+.entry .ic{font-size:26px}.entry small{color:#6B6F8A;font-size:12px;font-weight:400}
+.stat3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.stat3 .num{font-size:20px;font-weight:800;color:#5B5BD6}.stat3 .lab{font-size:12px;color:#6B6F8A;margin-top:2px}
+textarea,input[type=text],input[type=password],select{width:100%;border:1px solid #E2E4F2;border-radius:12px;padding:11px;font-size:15px;font-family:inherit;background:#FBFBFF;color:#1C1E2E}
+textarea{height:96px;resize:none}
+.out{background:#F0F0FF;border:1px solid #D9D9FA;border-radius:12px;padding:12px;font-size:16px;line-height:1.65;min-height:64px}
+.out .kana{color:#6B6F8A;font-size:13px}
+.game{position:relative;height:230px;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#1b1b4d 0%,#3d2b6e 55%,#7a4a7e 100%);color:#fff}
+.game .moon{position:absolute;top:18px;right:26px;width:52px;height:52px;border-radius:50%;background:#F6E3A1;box-shadow:0 0 34px #E8B84B}
+.game .stars{position:absolute;inset:0;font-size:11px;color:#cfd2ff;letter-spacing:14px;line-height:2.1;padding:8px}
+.dialogue{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(10,10,24,.78);border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.6}
+.dialogue .name{color:#E8B84B;font-weight:800;font-size:13px}
+.selbox{position:absolute;border:2px solid #E8B84B;border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.28);transition:all .35s}
+.selbox i{position:absolute;width:14px;height:14px;background:#E8B84B;border-radius:3px}
+.selbox i:nth-child(1){top:-7px;left:-7px}.selbox i:nth-child(2){top:-7px;right:-7px}
+.selbox i:nth-child(3){bottom:-7px;left:-7px}.selbox i:nth-child(4){bottom:-7px;right:-7px}
+.subwin{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(10,10,24,.78);border-radius:14px;padding:10px 14px}
+.subwin .orig{color:#C9CCFF;font-size:14px;line-height:1.5}
+.subwin .tran{color:#fff;font-weight:700;line-height:1.5}
+.sublog{max-height:150px;overflow-y:auto;font-size:14px;line-height:1.7}
+.sublog div{padding:6px 2px;border-bottom:1px dashed #E2E4F2}
+.mic{width:104px;height:104px;border-radius:50%;border:0;background:linear-gradient(145deg,#5B5BD6,#3D3DA8);color:#fff;font-size:42px;cursor:pointer;display:block;margin:8px auto}
+.mic.rec{background:linear-gradient(145deg,#D64545,#a82e2e);animation:pulse 1.1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(214,69,69,.45)}100%{box-shadow:0 0 0 26px rgba(214,69,69,0)}}
+.hist-item{display:flex;gap:8px;align-items:flex-start;padding:10px 2px;border-bottom:1px solid #EFEFF8}
+.hist-item .grow{flex:1}.hist-item .o{font-size:15px}.hist-item .t{color:#3D3DA8;font-size:14px;margin-top:2px}
+.hist-item .time{color:#6B6F8A;font-size:12px;margin-top:2px}
+.iconbtn{border:0;background:#F0F0FF;border-radius:10px;width:44px;height:44px;font-size:18px;cursor:pointer;flex:none}
+.row{display:flex;align-items:center;gap:10px}.row .grow{flex:1}
+.switch{width:54px;height:32px;border-radius:16px;border:0;background:#C9CCDF;position:relative;cursor:pointer;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s}
+.switch.on{background:#5B5BD6}.switch.on::after{left:25px}
+.switch:disabled{opacity:.4;cursor:not-allowed}
+input[type=range]{width:100%;accent-color:#5B5BD6;height:36px}
+.toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:rgba(20,20,40,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:9;max-width:86%;text-align:center;display:none}
+details{border-bottom:1px solid #EFEFF8;padding:10px 0}
+summary{font-weight:700;cursor:pointer;font-size:15px;min-height:32px}
+details p{color:#44465e;font-size:14px;line-height:1.7;margin-top:6px}
+.tag{display:inline-block;background:#FFF3D6;color:#7a5a00;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+.tag.blue{background:#E4E4FF;color:#3D3DA8}
+.spacer{height:10px}
+</style>
+</head>
+<body>
+<h1>🌙 君语悦 <span class="gold">模拟测试页</span></h1>
+<p class="sub">安卓手机框 + 苹果手机框并排，8 个场景（首页 / 文本翻译 / OCR / 实时字幕 / 语音 / 历史 / 设置 / 帮助）全部可点，示例数据可交互：点「翻译」出示例译文，实时字幕可播放滚动。两台手机状态互不影响。注意 iOS 差异：无悬浮窗（设置里禁用并说明）、字幕用画中画替代。模拟页译文为示例，真机在线引擎需网络与自备 Key。</p>
+<div class="legend" id="legend"></div>
+<div class="phones" id="phones"></div>
+
+<script>
+var LINES=[
+ {o:"こんにちは、月が綺麗ですね。",k:"konnichiwa, tsuki ga kirei desu ne",t:"你好，今晚的月亮真美啊。"},
+ {o:"君の声が聞こえる。ずっと待っていたよ。",k:"kimi no koe ga kikoeru. zutto matte ita yo",t:"我听见了你的声音。我一直都在等你。"},
+ {o:"この世界は、まだ終わらない。",k:"kono sekai wa, mada owaranai",t:"这个世界，还没有结束。"},
+ {o:"一緒に帰ろう。約束だよ。",k:"issho ni kaerou. yakusoku da yo",t:"一起回去吧。这是约定哦。"},
+ {o:"ありがとう、君がいてくれて。",k:"arigatou, kimi ga ite kurete",t:"谢谢你，有你在真好。"}
+];
+var SCENES=[["home","首页"],["translate","文本翻译"],["ocr","OCR框选"],["subtitle","实时字幕"],["voice","语音字幕"],["history","历史收藏"],["settings","设置"],["help","帮助"]];
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function makeState(os){return{os:os,scene:"home",engine:"离线词典",input:LINES[0].o,result:null,
+ ocrPreset:"对话框",ocrDone:false,subPlaying:false,subIdx:0,subLog:[],showOrig:true,subFont:20,
+ voiceOn:false,voiceLog:[],filter:"全部",query:"",floatWin:os==="android",ttsRate:1,opacity:78,
+ history:[
+  {o:LINES[0].o,t:LINES[0].t,k:LINES[0].k,time:"今天 21:04",fav:true,src:"OCR框选"},
+  {o:LINES[1].o,t:LINES[1].t,k:LINES[1].k,time:"今天 20:47",fav:false,src:"实时字幕"},
+  {o:LINES[3].o,t:LINES[3].t,k:LINES[3].k,time:"昨天 22:15",fav:true,src:"文本翻译"},
+  {o:LINES[4].o,t:LINES[4].t,k:LINES[4].k,time:"昨天 21:58",fav:false,src:"语音字幕"}
+ ],timer:null,vtimer:null}}
+var S={android:makeState("android"),ios:makeState("ios")};
+
+function toast(os,msg){var el=document.querySelector('[data-toast="'+os+'"]');el.textContent=msg;el.style.display="block";clearTimeout(el._t);el._t=setTimeout(function(){el.style.display="none"},2400)}
+function speak(text,lang,rate){try{var u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=rate||1;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function downloadCSV(os,items){var csv="\ufeff原文,译文,注音,来源,时间\n"+items.map(function(h){return [h.o,h.t,h.k||"",h.src,h.time].map(function(x){return '"'+String(x).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="君语悦-Anki导出.csv";a.click();toast(os,"已导出 "+items.length+" 条 Anki CSV")}
+
+function sceneHTML(st){
+ var os=st.os;
+ if(st.scene==="home")return `
+  <div class="card"><h3>🌙 今晚也一起读懂故事</h3><p class="muted">${os==="android"?"安卓版：屏幕捕获 OCR + 悬浮字幕窗，HOOK 做不到，用框选替代。":"苹果版：录屏广播 OCR + 画中画字幕，iOS 无悬浮窗、无 HOOK。"}</p>
+  <div class="spacer"></div><div class="stat3">
+   <div><div class="num">${st.history.length}</div><div class="lab">历史记录</div></div>
+   <div><div class="num">${st.history.filter(h=>h.fav).length}</div><div class="lab">收藏句子</div></div>
+   <div><div class="num">${esc(st.engine)}</div><div class="lab">当前引擎</div></div></div></div>
+  <div class="grid2">
+   ${[["translate","✏️","文本翻译","粘贴即译"],["ocr","🔍","OCR框选","框住画面文字"],["subtitle","🎬","实时字幕",os==="android"?"悬浮窗双行":"画中画双行"],["voice","🎙️","语音字幕","听声出字幕"],["history","⭐","历史收藏","Anki导出"],["settings","⚙️","设置","引擎/权限"]].map(e=>`<button class="btn entry" data-act="go" data-v="${e[0]}"><span class="ic">${e[1]}</span>${e[2]}<small>${e[3]}</small></button>`).join("")}
+  </div><div class="spacer"></div>
+  <button class="btn gold" data-act="go" data-v="help">📖 帮助：三步上手 + 做不到清单</button>`;
+ if(st.scene==="translate")return `
+  <div class="card"><h3>原文（日语示例，可改）</h3>
+  <textarea data-in="input">${esc(st.input)}</textarea><div class="spacer"></div>
+  <div class="grid2"><button class="btn" data-act="paste">📋 粘贴示例句</button><button class="btn" data-act="clearInput">清空</button></div></div>
+  <div class="card"><h3>翻译引擎 <span class="tag blue">在线需网络+Key</span></h3>
+  <div class="grid3">${["离线词典","在线引擎","大模型"].map(e=>`<button class="btn ${st.engine===e?"on":""}" data-act="engine" data-v="${e}">${e}</button>`).join("")}</div>
+  <div class="spacer"></div><button class="btn primary" data-act="doTranslate">翻译</button></div>
+  <div class="card"><h3>译文</h3><div class="out">${st.result?esc(st.result.t)+'<div class="kana">注音：'+esc(st.result.k)+'</div>':'<span class="muted">点上方「翻译」后，这里出示例译文。</span>'}</div>
+  <div class="spacer"></div><div class="grid2">
+   <button class="btn" data-act="speakOrig">🔊 朗读原文</button><button class="btn" data-act="speakTran">🔊 朗读译文</button>
+   <button class="btn" data-act="favResult">⭐ 收藏本句</button><button class="btn" data-act="copyResult">📄 复制译文</button></div>
+  <div class="spacer"></div><button class="btn gold" data-act="exportResult">导出到 Anki（CSV）</button></div>`;
+ if(st.scene==="ocr"){var pos={"字幕区":"left:8%;right:8%;bottom:8%;height:64px","对话框":"left:5%;right:5%;bottom:4%;height:86px","整屏":"left:3%;right:3%;top:3%;bottom:3%"}[st.ocrPreset];
+  return `<div class="card"><h3>画面预览 <span class="tag">${os==="android"?"安卓录屏捕获":"iOS录屏广播"}</span></h3>
+  <div class="game"><div class="stars">✦ ✧ ✦ ✧ ✦ ✧<br>✧ ✦ ✧ ✦ ✧ ✦</div><div class="moon"></div>
+   <div class="dialogue"><div class="name">少女</div>${LINES[1].o}</div>
+   <div class="selbox" style="${pos}"><i></i><i></i><i></i><i></i></div></div>
+  <p class="muted" style="margin-top:8px">金框为框选区（真机可拖动、四角缩放）。HOOK 注入移动端做不到，框选 OCR 是替代路线。</p></div>
+  <div class="card"><h3>框选预设</h3><div class="grid3">${["字幕区","对话框","整屏"].map(p=>`<button class="btn ${st.ocrPreset===p?"on":""}" data-act="ocrPreset" data-v="${p}">${p}</button>`).join("")}</div>
+  <div class="spacer"></div><button class="btn primary" data-act="doOCR">开始 OCR 识别</button></div>
+  <div class="card"><h3>识别结果</h3><div class="out">${st.ocrDone?esc(LINES[1].o)+'<div class="kana">注音：'+esc(LINES[1].k)+'</div><div style="margin-top:6px">'+esc(LINES[1].t)+'</div>':'<span class="muted">点「开始 OCR 识别」后出示例结果。</span>'}</div>
+  <div class="spacer"></div><div class="grid2"><button class="btn" data-act="favOCR">⭐ 收藏本句</button><button class="btn" data-act="speakOCR">🔊 朗读原文</button></div></div>`}
+ if(st.scene==="subtitle"){var cur=LINES[st.subIdx%LINES.length];
+  return `<div class="card"><h3>${os==="android"?"悬浮字幕窗预览":"画中画字幕预览"} <span class="tag">${os==="android"?"可浮在游戏上层":"iOS无悬浮窗"}</span></h3>
+  <div class="game"><div class="stars">✦ ✧ ✦ ✧ ✦ ✧<br>✧ ✦ ✧ ✦ ✧ ✦</div><div class="moon"></div>
+   <div class="subwin" style="background:rgba(10,10,24,${st.opacity/100})">
+    ${st.showOrig?'<div class="orig">'+esc(cur.o)+'</div>':""}
+    <div class="tran" style="font-size:${st.subFont}px">${esc(cur.t)}</div></div></div>
+  <p class="muted" style="margin-top:8px">${os==="android"?"真机：授权「显示在其他应用上层」后，字幕窗浮在游戏上，可拖动。":"真机：iOS 不允许悬浮窗，用画中画小窗或留在本页看字幕。"}</p></div>
+  <div class="card"><div class="grid2">
+   <button class="btn primary" data-act="subToggle">${st.subPlaying?"⏸ 暂停字幕":"▶ 播放字幕"}</button>
+   <button class="btn" data-act="subNext">⏭ 下一句</button></div>
+   <div class="spacer"></div>
+   <div class="row"><div class="grow"><b>显示原文</b><div class="muted">双行对照 / 只看译文</div></div>
+   <button class="switch ${st.showOrig?"on":""}" data-act="toggleOrig" aria-label="显示原文"></button></div>
+   <div class="spacer"></div><b>字幕字号：${st.subFont}px</b>
+   <input type="range" min="14" max="32" value="${st.subFont}" data-in="subFont"></div>
+  <div class="card"><h3>字幕记录（滚动）</h3><div class="sublog" data-sublog>
+   ${st.subLog.length?st.subLog.map(l=>"<div>"+esc(l.o)+"<br><b>"+esc(l.t)+"</b></div>").join(""):'<p class="muted">点「播放字幕」，句子会逐句滚动出现在这里。</p>'}</div></div>`}
+ if(st.scene==="voice")return `
+  <div class="card" style="text-align:center"><h3>语音识别字幕</h3>
+  <p class="muted">真机需麦克风+语音识别权限；在线识别需网络。模拟页点麦克风出示例识别。</p>
+  <button class="mic ${st.voiceOn?"rec":""}" data-act="voiceToggle">${st.voiceOn?"⏹":"🎙️"}</button>
+  <b>${st.voiceOn?"正在聆听…点按停止":"点麦克风开始"}</b></div>
+  <div class="card"><h3>识别与翻译</h3><div class="sublog">
+   ${st.voiceLog.length?st.voiceLog.map(l=>"<div>"+esc(l.o)+"<br><b>"+esc(l.t)+"</b></div>").join(""):'<p class="muted">开始后，识别原文与译文字幕逐句出现。</p>'}</div>
+  <div class="spacer"></div><button class="btn gold" data-act="favVoice">⭐ 收藏最近一句</button></div>`;
+ if(st.scene==="history"){var items=st.history.filter(h=>(st.filter==="全部"||h.fav)&&(h.o.includes(st.query)||h.t.includes(st.query)));
+  return `<div class="card"><input type="text" placeholder="🔍 搜索原文或译文" value="${esc(st.query)}" data-in="query">
+  <div class="spacer"></div><div class="grid2">${["全部","收藏"].map(f=>`<button class="btn ${st.filter===f?"on":""}" data-act="filter" data-v="${f}">${f}（${f==="全部"?st.history.length:st.history.filter(h=>h.fav).length}）</button>`).join("")}</div></div>
+  <div class="card"><h3>记录 ${items.length} 条</h3>
+   ${items.length?items.map(h=>{var i=st.history.indexOf(h);return `<div class="hist-item"><div class="grow">
+     <div class="o">${esc(h.o)}</div><div class="t">${esc(h.t)}</div>
+     <div class="time">${esc(h.src)} · ${esc(h.time)}</div></div>
+     <button class="iconbtn" data-act="star" data-v="${i}" title="收藏">${h.fav?"⭐":"☆"}</button>
+     <button class="iconbtn" data-act="delHist" data-v="${i}" title="删除">🗑️</button></div>`}).join(""):'<p class="muted">没有符合条件的记录。</p>'}</div>
+  <div class="grid2"><button class="btn gold" data-act="exportHist">导出 Anki</button>
+  <button class="btn danger" data-act="clearHist">清空全部</button></div>`}
+ if(st.scene==="settings")return `
+  <div class="card"><h3>翻译引擎</h3><div class="grid3">${["离线词典","在线引擎","大模型"].map(e=>`<button class="btn ${st.engine===e?"on":""}" data-act="engine" data-v="${e}">${e}</button>`).join("")}</div>
+  <div class="spacer"></div><input type="password" placeholder="在线引擎 API Key（只存本机）">
+  <p class="muted" style="margin-top:6px">在线引擎需网络，文本会发往第三方；离线词典免网免费。</p></div>
+  <div class="card"><h3>OCR 方式</h3><div class="grid2">
+   <button class="btn on" data-act="ocrMode" data-v="离线OCR">${os==="android"?"离线（ML Kit）":"离线（Vision）"}</button>
+   <button class="btn" data-act="ocrMode" data-v="在线OCR">在线 OCR</button></div></div>
+  <div class="card"><h3>朗读与字幕</h3><b>TTS 语速：${st.ttsRate.toFixed(1)}x</b>
+   <input type="range" min="0.5" max="1.8" step="0.1" value="${st.ttsRate}" data-in="ttsRate">
+   <b>字幕窗透明度：${st.opacity}%</b>
+   <input type="range" min="30" max="100" value="${st.opacity}" data-in="opacity">
+   <div class="row"><div class="grow"><b>悬浮字幕窗</b><div class="muted">${os==="android"?"浮在游戏上层显示字幕":"iOS 系统不允许悬浮窗，已禁用；请用画中画"}</div></div>
+   <button class="switch ${st.floatWin?"on":""}" data-act="toggleFloat" ${os==="ios"?"disabled":""} aria-label="悬浮窗"></button></div></div>
+  <div class="card"><h3>权限状态</h3>
+   ${[os==="android"?"屏幕捕获（录屏授权）":"录屏广播（ReplayKit）",os==="android"?"显示在其他应用上层":"画中画","麦克风","语音识别"].map(p=>`<div class="row" style="padding:7px 0"><div class="grow">${p}</div><button class="btn" style="width:104px;height:44px" data-act="perm" data-v="${p}">去授权</button></div>`).join("")}</div>
+  <div class="grid2"><button class="btn" data-act="go" data-v="help">📖 帮助</button>
+  <button class="btn danger" data-act="resetSettings">恢复默认</button></div>`;
+ if(st.scene==="help")return `<div class="card"><h3>三步上手</h3>
+  <p class="muted">1️⃣ 选引擎：离线免网，或在设置填在线引擎 Key。<br>2️⃣ 框文字：OCR 页框住对话框，或开实时字幕。<br>3️⃣ 看字幕：双行对照，好句点 ⭐ 收藏，可导出 Anki。</p></div>
+  <div class="card">
+  <details open><summary>安卓和苹果有什么不一样？</summary><p>安卓有悬浮字幕窗，可浮在游戏上层；iOS 系统不允许悬浮窗，用画中画小窗或 App 内字幕页。两边都做不到 HOOK 注入，统一用屏幕捕获 OCR 框选替代。</p></details>
+  <details><summary>为什么要录屏/麦克风权限？</summary><p>录屏权限只用来截取画面做 OCR，麦克风只用来语音识别转字幕。拒绝授权时对应功能不可用，文本翻译仍可正常使用。</p></details>
+  <details><summary>在线引擎收费吗？</summary><p>君语悦本体免费。在线翻译/OCR/语音引擎可能收费或需自备 API Key，且需网络；离线路线全程免费免网。</p></details>
+  <details><summary>苹果版怎么安装？</summary><p>苹果版未签名，需 Han 自己的 Apple 账号签名后安装（TestFlight 或自签），不能直接发安装包给别人装。</p></details>
+  <details><summary>联系作者</summary><p>QQ：710013903。开发者文档入口按 Han 规则藏在「联系作者」处（真机实现）。</p></details></div>
+  <button class="btn primary" data-act="go" data-v="home">回首页</button>`;
+ return "";
+}
+function render(os){
+ var st=S[os],title=(SCENES.find(s=>s[0]===st.scene)||[])[1];
+ document.querySelector('[data-scene="'+os+'"]').innerHTML=sceneHTML(st);
+ document.querySelector('[data-title="'+os+'"]').textContent=title;
+ document.querySelectorAll('[data-nav="'+os+'"] button').forEach(function(b){
+  b.classList.toggle("on",b.dataset.v===st.scene||(b.dataset.v==="translate"&&st.scene==="ocr")||(b.dataset.v==="subtitle"&&st.scene==="voice"))});
+ var log=document.querySelector('[data-phone="'+os+'"] [data-sublog]');if(log)log.scrollTop=log.scrollHeight;
+}
+function stopSub(st){st.subPlaying=false;if(st.timer){clearInterval(st.timer);st.timer=null}}
+function pushSub(os){var st=S[os];st.subLog.push(LINES[st.subIdx%LINES.length]);if(st.subLog.length>12)st.subLog.shift();st.subIdx++}
+
+document.getElementById("phones").innerHTML=["android","ios"].map(function(os){
+ return `<div class="phone-wrap"><div class="phone-label">${os==="android"?"🤖 安卓手机":"🍎 苹果手机"} <span>${os==="android"?"悬浮窗可用":"无悬浮窗 · 画中画替代"}</span></div>
+ <div class="phone ${os}" data-phone="${os}"><div class="notch"></div>
+  <div class="status"><span>21:04</span><span>${os==="android"?"5G ▂▄▆ 🔋":"5G ▂▄▆ 🔋"}</span></div>
+  <div class="appbar"><button data-act="go" data-v="home" title="首页">‹</button>
+   <div class="logo">🌙君语<b>悦</b></div><div class="pagetitle" data-title="${os}"></div>
+   <button data-act="go" data-v="help" title="帮助">?</button></div>
+  <div class="scene" data-scene="${os}"></div>
+  <nav class="bottomnav" data-nav="${os}">
+   ${[["home","🏠","首页"],["translate","✏️","翻译"],["subtitle","🎬","字幕"],["history","⭐","历史"]].map(n=>`<button data-act="go" data-v="${n[0]}"><span class="ic">${n[1]}</span>${n[2]}</button>`).join("")}
+  </nav><div class="toast" data-toast="${os}"></div></div></div>`}).join("");
+document.getElementById("legend").innerHTML=SCENES.map(s=>`<button data-jump="${s[0]}">${s[1]}</button>`).join("");
+document.getElementById("legend").addEventListener("click",function(e){
+ var v=e.target.dataset.jump;if(!v)return;["android","ios"].forEach(function(os){S[os].scene=v;render(os)})});
+
+document.getElementById("phones").addEventListener("input",function(e){
+ var phone=e.target.closest("[data-phone]");if(!phone)return;var os=phone.dataset.phone,st=S[os],k=e.target.dataset.in;
+ if(k==="input")st.input=e.target.value;
+ if(k==="query"){st.query=e.target.value;var pos=e.target.selectionStart;render(os);
+  var inp=document.querySelector('[data-phone="'+os+'"] [data-in="query"]');inp.focus();inp.setSelectionRange(pos,pos)}
+ if(k==="subFont"){st.subFont=+e.target.value;render(os)}
+ if(k==="ttsRate"){st.ttsRate=+e.target.value;render(os)}
+ if(k==="opacity"){st.opacity=+e.target.value;render(os)}
+});
+document.getElementById("phones").addEventListener("click",function(e){
+ var btn=e.target.closest("[data-act]");if(!btn)return;
+ var os=btn.closest("[data-phone]").dataset.phone,st=S[os],act=btn.dataset.act,v=btn.dataset.v;
+ if(act==="go"){if(st.scene==="subtitle"&&v!=="subtitle")stopSub(st);st.scene=v}
+ if(act==="paste"){st.input=LINES[Math.floor(Math.random()*LINES.length)].o;st.result=null}
+ if(act==="clearInput"){st.input="";st.result=null}
+ if(act==="engine"){st.engine=v;toast(os,"引擎已切换："+v+(v==="离线词典"?"（免网）":"（需网络+Key，模拟出示例）"))}
+ if(act==="doTranslate"){var inp=st.input.trim();
+  if(!inp){toast(os,"先输入或粘贴原文");return}
+  st.result=LINES.find(l=>inp.includes(l.o.slice(0,6)))||{o:inp,k:"（示例注音）",t:"【示例译文】"+inp+" —— 真机由所选引擎翻译"};
+  toast(os,"翻译完成（示例译文）")}
+ if(act==="speakOrig"){speak(st.input||LINES[0].o,"ja-JP",st.ttsRate);toast(os,"朗读原文中…")}
+ if(act==="speakTran"){if(!st.result){toast(os,"先点「翻译」");return}speak(st.result.t,"zh-CN",st.ttsRate);toast(os,"朗读译文中…")}
+ if(act==="favResult"){if(!st.result){toast(os,"先点「翻译」再收藏");return}
+  st.history.unshift({o:st.input,t:st.result.t,k:st.result.k,time:"刚刚",fav:true,src:"文本翻译"});toast(os,"已收藏到历史 ⭐")}
+ if(act==="copyResult"){if(!st.result){toast(os,"先点「翻译」");return}
+  if(navigator.clipboard)navigator.clipboard.writeText(st.result.t);toast(os,"译文已复制")}
+ if(act==="exportResult"){if(!st.result){toast(os,"先点「翻译」再导出");return}
+  downloadCSV(os,[{o:st.input,t:st.result.t,k:st.result.k,src:"文本翻译",time:"刚刚"}])}
+ if(act==="ocrPreset")st.ocrPreset=v;
+ if(act==="doOCR"){st.ocrDone=true;toast(os,"OCR 识别完成（示例）")}
+ if(act==="favOCR"){if(!st.ocrDone){toast(os,"先点「开始 OCR 识别」");return}
+  st.history.unshift({o:LINES[1].o,t:LINES[1].t,k:LINES[1].k,time:"刚刚",fav:true,src:"OCR框选"});toast(os,"已收藏到历史 ⭐")}
+ if(act==="speakOCR"){speak(LINES[1].o,"ja-JP",st.ttsRate);toast(os,"朗读原文中…")}
+ if(act==="subToggle"){if(st.subPlaying){stopSub(st);toast(os,"字幕已暂停")}
+  else{st.subPlaying=true;pushSub(os);toast(os,"字幕播放中，每 2.2 秒一句");
+   st.timer=setInterval(function(){pushSub(os);if(S[os].scene==="subtitle")render(os)},2200)}}
+ if(act==="subNext")pushSub(os);
+ if(act==="toggleOrig")st.showOrig=!st.showOrig;
+ if(act==="voiceToggle"){if(st.voiceOn){st.voiceOn=false;clearInterval(st.vtimer);toast(os,"语音识别已停止")}
+  else{st.voiceOn=true;toast(os,"正在聆听（示例识别）…");var i=st.voiceLog.length;
+   var step=function(){st.voiceLog.push(LINES[i%LINES.length]);i++;if(S[os].scene==="voice")render(os)};
+   step();st.vtimer=setInterval(step,2400)}}
+ if(act==="favVoice"){var last=st.voiceLog[st.voiceLog.length-1];
+  if(!last){toast(os,"先开始语音识别");return}
+  st.history.unshift({o:last.o,t:last.t,k:last.k,time:"刚刚",fav:true,src:"语音字幕"});toast(os,"已收藏到历史 ⭐")}
+ if(act==="filter")st.filter=v;
+ if(act==="star"){st.history[+v].fav=!st.history[+v].fav;toast(os,st.history[+v].fav?"已收藏 ⭐":"已取消收藏")}
+ if(act==="delHist"){var d=st.history.splice(+v,1)[0];toast(os,"已删除 1 条记录")}
+ if(act==="exportHist"){var items=st.history.filter(h=>st.filter==="全部"||h.fav);
+  if(!items.length){toast(os,"没有可导出的记录");return}downloadCSV(os,items)}
+ if(act==="clearHist"){if(!st.history.length){toast(os,"历史已是空的");return}
+  if(confirm("确定清空全部 "+st.history.length+" 条历史？")){st.history=[];toast(os,"历史已清空")}}
+ if(act==="ocrMode")toast(os,"OCR 方式："+v+(v==="在线OCR"?"（需网络+Key）":"（免网）"));
+ if(act==="toggleFloat"){st.floatWin=!st.floatWin;toast(os,"悬浮字幕窗"+(st.floatWin?"已开启":"已关闭"))}
+ if(act==="perm")toast(os,"真机将跳转系统设置授权："+v);
+ if(act==="resetSettings"){st.engine="离线词典";st.ttsRate=1;st.opacity=78;st.subFont=20;st.showOrig=true;toast(os,"设置已恢复默认")}
+ render(os);
+});
+render("android");render("ios");
+</script>
+</body>
+</html>
