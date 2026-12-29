@@ -58,4 +58,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.0 junyuyue-debug.apk --title "junyuyue v1.0.0" --notes "Debug APK built by GitHub Actions (JDK 17, assembleDebug)." || gh release upload v1.0.0 junyuyue-debug.apk --clobber
+          gh release create v1.0.3 junyuyue-debug.apk --title "君语悦 v1.0.3" --notes "Debug APK built by GitHub Actions (JDK 17, assembleDebug)." || gh release upload v1.0.3 junyuyue-debug.apk --clobber
