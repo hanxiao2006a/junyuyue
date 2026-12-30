@@ -1,60 +1,32 @@
 'use strict';
-/** Vosk 本地语音识别（主进程）：渲染进程采集麦克风/系统声音，
- *  转 16kHz 单声道 PCM16 后经 IPC 送进来，这里喂 Vosk Recognizer。
- *  vosk 是原生模块（ffi-napi），构建时由 electron-builder install-app-deps
- *  按 Electron ABI 重编译；加载失败时如实报错，不假装能识别。 */
+/** Vosk 本地语音识别（WASM 路线，无原生模块）。
+ *  原生 vosk 包依赖 ffi-napi@4.0.3（2021 停更），与 Electron 31 头文件
+ *  不兼容，Windows runner 原生编译必挂。改用 vosk-browser@0.0.8
+ *  （Apache-2.0，约 5.8MB，WASM+Web Worker）在渲染进程识别；
+ *  主进程只负责把已下载模型打包成 tar.gz 交给渲染进程加载。
+ *  这样构建零原生编译，Electron 版本不用降级。 */
 class VoskAsr {
   constructor(models) {
     this.models = models;
-    this.vosk = null;
-    this.model = null;
-    this.recognizer = null;
-    this.lang = '';
     this.loadError = '';
-    try {
-      this.vosk = require('vosk');
-      if (this.vosk.setLogLevel) this.vosk.setLogLevel(-1);
-    } catch (e) {
-      this.loadError = `Vosk 原生模块加载失败：${e.message}。语音字幕暂不可用，文本翻译/OCR 不受影响。`;
-    }
   }
-  available() { return !!this.vosk; }
-  /** 开始识别会话。lang: en/zh-CN/ja。返回模型目录名。 */
+  available() { return true; } // WASM 随包分发，不依赖系统原生库
+  /** 准备识别会话：校验模型已下载，返回 tar.gz Buffer 给渲染进程。 */
   start(lang) {
-    if (!this.vosk) throw new Error(this.loadError || 'Vosk 不可用');
     const dir = this.models.installedDir(lang);
     if (!dir) {
       const name = lang === 'en' ? '英语' : lang === 'zh-CN' ? '中文' : '日文';
       throw new Error(`还没下载${name}离线语音模型，请先在语音页点下载（明示大小、带进度）`);
     }
-    this.stop();
-    this.model = new this.vosk.Model(dir);
-    this.recognizer = new this.vosk.Recognizer({ model: this.model, sampleRate: 16000 });
-    this.lang = lang;
-    return dir;
+    const buf = this.models.tarGzBuffer(lang);
+    if (!buf) throw new Error('模型打包失败，请删除模型后重新下载');
+    return { dir, modelBuffer: buf };
   }
-  /** 喂一帧 PCM16 Buffer。返回 {partial} 或 {final} 或 {}。 */
-  feed(buffer) {
-    if (!this.recognizer) return {};
-    const done = this.recognizer.acceptWaveform(buffer);
-    if (done) {
-      const r = this.recognizer.result();
-      return { final: (r && r.text || '').trim() };
-    }
-    const p = this.recognizer.partialResult();
-    return { partial: (p && p.partial || '').trim() };
-  }
-  stop() {
-    try { if (this.recognizer) this.recognizer.free(); } catch { /* 忽略 */ }
-    try { if (this.model) this.model.free(); } catch { /* 忽略 */ }
-    this.recognizer = null;
-    this.model = null;
-  }
-  /** 测试识别：加载模型再释放，验证能跑。 */
+  stop() { /* 识别在渲染进程 Worker，主进程无状态可释放 */ }
+  /** 测试：模型存在且 tar.gz 可生成即通过，WASM 真加载在渲染进程做。 */
   test(lang) {
-    const dir = this.start(lang);
-    this.stop();
-    return `模型加载成功：${dir}`;
+    const { dir, modelBuffer } = this.start(lang);
+    return `模型包就绪：${dir}（tar.gz ${Math.round(modelBuffer.length / 1048576)}MB，WASM 加载在语音页验证）`;
   }
 }
 module.exports = { VoskAsr };

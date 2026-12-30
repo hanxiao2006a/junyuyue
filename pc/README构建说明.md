@@ -11,7 +11,7 @@
 | 后端 | Node：HTTP API/MCP、文件、子进程现成 | Rust 重写后端 + Vosk FFI |
 | 悬浮窗/全局快捷键/托盘 | 内置 API | 插件拼装 |
 | OCR | Tesseract.js WASM 随包 | 同样要接 WASM 或原生 |
-| 语音 | vosk 原生模块 + install-app-deps 重编译 | vosk Rust 绑定成熟度低 |
+| 语音 | vosk-browser WASM（零原生编译） | vosk Rust 绑定成熟度低 |
 | 界面复用 | HTML/CSS/JS 与安卓/HTML 版同源逻辑 | 界面可复用，后端全重写 |
 | Actions 构建风险 | 低：node + electron-builder + Inno | 高：Rust 工具链 + WebView2 + FFI |
 
@@ -32,7 +32,7 @@ pc/
 │   ├── translator.js             # 本地/线上翻译引擎链
 │   ├── models.js                 # Vosk 模型下载/校验/导入/删除
 │   ├── ocr.js                    # Tesseract.js 本地 OCR
-│   ├── vosk-asr.js               # Vosk 原生识别会话
+│   ├── vosk-asr.js               # WASM 识别会话准备（模型打包 tar.gz）
 │   ├── api-server.js             # API+MCP（18765，Token，同安卓规格）
 │   ├── shared-data.js            # 14语言/12色/12音效/13平台/快捷键/词典
 │   └── renderer/                 # index/app/styles + overlay + capture
@@ -51,7 +51,6 @@ pc/
 2. 推送后在 Actions 页手动运行「构建君语悦 PC 版」，勾选挂 Release
    （标签默认 `pc-v1.0.8`）；或推 `pc-v1.0.8` 标签自动构建+发布。
 3. workflow 步骤：checkout → Node 20 → `npm install` → `node scripts/verify.js`
-   → `electron-builder install-app-deps`（vosk 原生重编译）
    → `electron-builder --win dir --x64` → ISCC 编译 `installer.iss`
    → 绿色版 zip → 上传 Artifacts → `gh release` 挂 Setup+绿色版。
 4. 产物：`Junyuyue-PC-Setup-v1.0.8.exe`（安装向导，默认形态）+
@@ -70,7 +69,7 @@ API 路由字符串、页面/按钮计数、workflow 与 Inno 脚本关键项。
 ## 体积估算
 
 - Electron 运行时 win-x64 约 180MB（解压后程序目录），
-  electron-builder dir 产物预计 190–230MB（含 tesseract.js/vosk）。
+  electron-builder dir 产物预计 190–230MB（含 tesseract.js/vosk-browser WASM 约5.8MB）。
 - Setup.exe（LZMA2 ultra 压缩）预计 **90–130MB**。
 - 绿色版 zip 预计 **100–140MB**。
 - 语音模型不进安装包：英精准 125MB / 英轻量 40MB / 中 42MB / 日 48MB，
@@ -80,10 +79,10 @@ API 路由字符串、页面/按钮计数、workflow 与 Inno 脚本关键项。
 ## 已知风险（如实标注）
 
 1. **Windows 真机未验证**：构建、安装、悬浮窗、截屏、麦克风、
-   系统声音回环、Vosk 原生模块加载，都要 Han 真机实测后才算数。
-2. vosk 的 ffi-napi 原生编译依赖 runner 的 VS 构建工具 + Python，
-   `install-app-deps` 失败时 workflow 会红——那时语音功能要改
-   vosk-browser WASM 路线，文本/OCR/API 不受影响（代码已做加载失败降级提示）。
+   系统声音回环、Vosk WASM 模型加载与识别，都要 Han 真机实测后才算数。
+2. 已去掉原生 vosk/ffi-napi（2021 停更、与 Electron 31 头文件不兼容、
+   runner 编译必挂），改 vosk-browser@0.0.8 WASM，构建零原生编译；
+   代价是识别在渲染进程 Worker 跑、模型需打包 tar.gz，速度真机实测为准。
 3. 安装包未代码签名，SmartScreen 会提示「更多信息→仍要运行」。
 4. Inno 向导用英文语言文件（保证 runner 能编译），App 本体全中文。
 5. PC 无 ML Kit 离线翻译，本地文本翻译边界见教程/更新说明。

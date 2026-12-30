@@ -8,6 +8,7 @@ const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const zlib = require('zlib');
 
 const SPECS = [
   { id: 'vosk-model-en-us-0.22-lgraph', lang: 'en', label: '英语精准模型（约125MB）',
@@ -187,6 +188,59 @@ class ModelManager {
       fs.renameSync(path.join(this.root, added[0]), target);
     }
     return `导入成功：${lang} 模型（${added[0]}）`;
+  }
+
+  /** vosk-browser(WASM) 只吃 tar.gz 模型包：把已解压模型目录打成
+   *  model/ 前缀的 ustar+gzip（worker 解包时 strip 首层目录）。
+   *  纯 JS 实现，无原生依赖。返回 tar.gz 路径，已有且比模型新则复用。 */
+  ensureTarGz(lang) {
+    const dir = this.installedDir(lang);
+    if (!dir) return null;
+    const out = path.join(this.root, `${path.basename(dir)}.tar.gz`);
+    try {
+      if (fs.existsSync(out) && fs.statSync(out).mtimeMs >= fs.statSync(dir).mtimeMs &&
+          fs.statSync(out).size > 1000000) return out;
+    } catch { /* 重新打包 */ }
+    const chunks = [];
+    const header = (name, size, type) => {
+      const h = Buffer.alloc(512, 0);
+      h.write(name.slice(0, 100), 0, 100, 'utf8');
+      h.write('0000644\0', 100, 8, 'ascii');
+      h.write('0000000\0', 108, 8, 'ascii');
+      h.write('0000000\0', 116, 8, 'ascii');
+      h.write(size.toString(8).padStart(11, '0') + ' ', 124, 12, 'ascii');
+      h.write('00000000000 ', 136, 12, 'ascii');
+      h.write('        ', 148, 8, 'ascii');
+      h.write(type, 156, 1, 'ascii');
+      h.write('ustar\0', 257, 6, 'ascii');
+      h.write('00', 263, 2, 'ascii');
+      let sum = 0;
+      for (const b of h) sum += b;
+      h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
+      return h;
+    };
+    const walk = (d, rel) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name);
+        const name = `${rel}/${e.name}`;
+        if (e.isDirectory()) { chunks.push(header(name + '/', 0, '5')); walk(full, name); }
+        else if (e.isFile()) {
+          const data = fs.readFileSync(full);
+          chunks.push(header(name, data.length, '0'), data);
+          const pad = (512 - (data.length % 512)) % 512;
+          if (pad) chunks.push(Buffer.alloc(pad, 0));
+        }
+      }
+    };
+    walk(dir, 'model');
+    chunks.push(Buffer.alloc(1024, 0));
+    fs.writeFileSync(out, zlib.gzipSync(Buffer.concat(chunks), { level: 6 }));
+    return out;
+  }
+  /** 读 tar.gz 为 Buffer 交渲染进程 WASM 加载。 */
+  tarGzBuffer(lang) {
+    const f = this.ensureTarGz(lang);
+    return f ? fs.readFileSync(f) : null;
   }
   deleteAll() {
     let freed = 0;

@@ -76,6 +76,17 @@ for (const s of ['[Setup]', '[Tasks]', '[Files]', '[Icons]', '[Registry]', '[Run
   ok(iss.includes(s), `installer.iss 含 ${s}`);
 }
 
+// 7.5 WASM 路线自查：不许再引入原生编译依赖
+const pkgText = read('package.json');
+ok(pkgText.includes('vosk-browser'), '依赖含 vosk-browser(WASM)');
+ok(!/"vosk":/.test(pkgText) && !pkgText.includes('ffi-napi') && !pkgText.includes('ref-napi'),
+  '无原生 vosk/ffi-napi/ref-napi 依赖');
+ok(!yml.includes('install-app-deps'), 'workflow 无原生重编译步骤');
+ok(html.includes('vosk-browser/dist/vosk.js'), '页面加载 vosk-browser WASM');
+ok(appJs.includes('acceptWaveformFloat') && appJs.includes('voiceFinal'),
+  '渲染进程 WASM 识别+整句回主进程');
+ok(read('src/models.js').includes('ensureTarGz'), '模型 tar.gz 打包逻辑存在');
+
 // 8. 图标与文档
 for (const f of ['assets/icon.png', 'assets/icon.ico', 'docs/使用教程-PC版.txt',
   'docs/更新说明-v1.0.8.md', 'README构建说明.md']) {

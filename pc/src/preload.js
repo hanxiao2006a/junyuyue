@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('junyuyue', {
   modelsTest: lang => ipcRenderer.invoke('models:test', lang),
   voiceStart: lang => ipcRenderer.invoke('voice:start', lang),
   voiceStop: () => ipcRenderer.invoke('voice:stop'),
-  voiceFeed: arrayBuffer => ipcRenderer.send('voice:feed', arrayBuffer),
+  voiceFinal: text => ipcRenderer.send('voice:final', text),
   overlayToggle: () => ipcRenderer.invoke('overlay:toggle'),
   overlayShow: (original, translated) => ipcRenderer.invoke('overlay:show', { original, translated }),
   overlayApplySettings: () => ipcRenderer.invoke('overlay:apply-settings'),

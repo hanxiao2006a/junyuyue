@@ -3,7 +3,7 @@
  *  选型说明：Tauri 体积小（约 5–15MB）但要 Rust 重写后端 + Vosk FFI，
  *  Actions 构建链长、未经 Windows 真机验证风险高；Electron 体积大
  *  （Setup 预计 90–130MB）但 Node 生态稳：悬浮窗置顶、全局快捷键、
- *  托盘、HTTP API+MCP、Tesseract WASM、Vosk 原生模块都有现成路，
+ *  托盘、HTTP API+MCP、Tesseract WASM、Vosk WASM(vosk-browser)都有现成路，
  *  界面与安卓/HTML 版同为 HTML/CSS/JS 逻辑，复用成本最低。故选 Electron。 */
 const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu,
   clipboard, shell, dialog, desktopCapturer, screen, nativeImage, session } = require('electron');
@@ -284,28 +284,23 @@ function registerIpc() {
   ipcMain.handle('voice:start', (_e, fromLang) => {
     const lang = langFor(fromLang);
     if (!lang) throw new Error('这个语言暂无离线语音模型（只有英语/中文/日文），请先在文本页选好语言');
-    const dir = asr.start(lang);
+    const { dir, modelBuffer } = asr.start(lang);
     voiceActive = true; voiceLang = lang;
     showSubtitle('', `语音字幕已开始（${lang} 离线识别），对着麦克风说话…`);
-    return { lang, dir };
+    return { lang, dir, modelBuffer };
   });
   ipcMain.handle('voice:stop', () => { asr.stop(); voiceActive = false; return true; });
-  ipcMain.on('voice:feed', async (_e, arrayBuffer) => {
-    if (!voiceActive) return;
+  ipcMain.on('voice:final', async (_e, text) => {
+    if (!voiceActive || !text) return;
     try {
-      const buf = Buffer.from(arrayBuffer);
-      const r = asr.feed(buf);
-      if (r.partial && mainWin) mainWin.webContents.send('voice:result', { partial: r.partial });
-      if (r.final) {
-        const s = store.getSettings();
-        let translated = '';
-        try {
-          translated = (await translateMode(r.final, voiceLang, s.toLang, s, null)).translated;
-        } catch (err) { translated = `（翻译失败：${err.message}）`; }
-        store.addHistory({ original: r.final, translated, from: voiceLang, to: s.toLang, source: '语音字幕' });
-        showSubtitle(r.final, translated);
-        if (mainWin) mainWin.webContents.send('voice:result', { final: r.final, translated });
-      }
+      const s = store.getSettings();
+      let translated = '';
+      try {
+        translated = (await translateMode(text, voiceLang, s.toLang, s, null)).translated;
+      } catch (err) { translated = `（翻译失败：${err.message}）`; }
+      store.addHistory({ original: text, translated, from: voiceLang, to: s.toLang, source: '语音字幕' });
+      showSubtitle(text, translated);
+      if (mainWin) mainWin.webContents.send('voice:result', { final: text, translated });
     } catch (err) {
       if (mainWin) mainWin.webContents.send('voice:result', { error: err.message });
     }

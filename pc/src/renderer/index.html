@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:">
 <title>君语悦</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -312,6 +312,7 @@
   </div>
 </div>
 <div id="toast" hidden></div>
+<script src="../../node_modules/vosk-browser/dist/vosk.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

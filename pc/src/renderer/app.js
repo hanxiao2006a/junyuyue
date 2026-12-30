@@ -11,6 +11,7 @@ const PAGES = [
 let settings = null, shared = null, currentPage = 'home';
 let lastTranslation = { original: '', translated: '' };
 let voiceOn = false, audioCtx = null, mediaStream = null, scriptNode = null, sourceNode = null;
+let voskModel = null, voskRecognizer = null, voskModelUrl = null;
 
 function toast(msg, ms = 3200) {
   const t = $('#toast');
@@ -208,7 +209,24 @@ async function startVoice() {
   if (voiceOn) return;
   try {
     const from = settings.fromLang;
-    await api.voiceStart(from); // 模型没下/引擎不可用在这里如实报错
+    const started = await api.voiceStart(from); // 模型没下在这里如实报错，并拿到 tar.gz 模型包
+    if (!window.Vosk || !window.Vosk.createModel) throw new Error('Vosk WASM 引擎未加载，请重装最新版');
+    $('#voice-status').textContent = '正在加载离线语音模型（WASM，首次稍慢）…';
+    const blob = new Blob([started.modelBuffer], { type: 'application/gzip' });
+    voskModelUrl = URL.createObjectURL(blob);
+    voskModel = await window.Vosk.createModel(voskModelUrl);
+    voskRecognizer = new voskModel.KaldiRecognizer(16000);
+    voskRecognizer.on('partialresult', m => {
+      const partial = m && m.result && m.result.partial;
+      if (partial) $('#voice-status').textContent = `听着：${partial}`;
+    });
+    voskRecognizer.on('result', m => {
+      const text = m && m.result && (m.result.text || '').trim();
+      if (text) api.voiceFinal(text); // 主进程翻译+历史+悬浮窗
+    });
+    voskRecognizer.on('error', m => {
+      $('#voice-status').textContent = `识别出错：${(m && m.error) || '未知错误'}`;
+    });
     if (settings.voiceSource === 'system') {
       mediaStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       mediaStream.getVideoTracks().forEach(t => t.stop());
@@ -229,15 +247,11 @@ async function startVoice() {
       let peak = 0;
       for (let i = 0; i < input.length; i++) peak = Math.max(peak, Math.abs(input[i]));
       $('#voice-meter').style.width = `${Math.min(100, Math.round(peak * 140))}%`;
-      // 重采样到 16kHz 并转 PCM16
       const ratio = inRate / 16000;
       const outLen = Math.floor(input.length / ratio);
-      const pcm = new Int16Array(outLen);
-      for (let i = 0; i < outLen; i++) {
-        const v = input[Math.floor(i * ratio)];
-        pcm[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-      }
-      api.voiceFeed(pcm.buffer);
+      const f32 = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) f32[i] = input[Math.floor(i * ratio)];
+      try { voskRecognizer.acceptWaveformFloat(f32, 16000); } catch { /* 单帧失败不中断 */ }
     };
     sourceNode.connect(scriptNode);
     scriptNode.connect(audioCtx.destination);
@@ -245,7 +259,7 @@ async function startVoice() {
     $('#btn-voice-start').disabled = true;
     $('#btn-voice-stop').disabled = false;
     $('#voice-status').textContent =
-      `识别中（${from === 'auto' ? '自动→按英语听' : from}，${settings.voiceSource === 'system' ? '系统声音' : '麦克风外放'}）…`;
+      `识别中（${from === 'auto' ? '自动→按英语听' : from}，${settings.voiceSource === 'system' ? '系统声音' : '麦克风外放'}，本地WASM离线）…`;
   } catch (e) {
     await stopVoice(true);
     $('#voice-status').textContent = `开始失败：${e.message}`;
@@ -259,6 +273,11 @@ async function stopVoice(silent) {
   try { if (mediaStream) mediaStream.getTracks().forEach(t => t.stop()); } catch { /* 忽略 */ }
   try { if (audioCtx) await audioCtx.close(); } catch { /* 忽略 */ }
   scriptNode = sourceNode = mediaStream = audioCtx = null;
+  try { if (voskRecognizer) voskRecognizer.retrieveFinalResult(); } catch { /* 忽略 */ }
+  try { if (voskRecognizer) voskRecognizer.remove(); } catch { /* 忽略 */ }
+  try { if (voskModel) voskModel.terminate(); } catch { /* 忽略 */ }
+  if (voskModelUrl) URL.revokeObjectURL(voskModelUrl);
+  voskModel = voskRecognizer = voskModelUrl = null;
   try { await api.voiceStop(); } catch { /* 忽略 */ }
   $('#btn-voice-start').disabled = false;
   $('#btn-voice-stop').disabled = true;
