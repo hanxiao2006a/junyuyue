@@ -32,6 +32,10 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: cd android && gradle :app:assembleDebug --stacktrace
+      - name: Rename APK
+        run: |
+          ls -l android/app/build/outputs/apk/debug/
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/junyuyue-v105-debug.apk
       - name: Commit icon changes
         run: |
           git config user.name github-actions
@@ -44,4 +48,5 @@ jobs:
           tag_name: v1.0.5
           name: 君语悦 v1.0.5
           body: 君语悦 v1.0.5
+          fail_on_unmatched_files: true
           files: android/app/build/outputs/apk/debug/junyuyue-v105-debug.apk
