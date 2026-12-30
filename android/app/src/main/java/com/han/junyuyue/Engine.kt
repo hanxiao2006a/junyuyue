@@ -109,6 +109,10 @@ class Store(ctx: Context) {
     var voiceAutoSpeak: Boolean
         get() = prefs.getBoolean("voiceAutoSpeak", false)
         set(v) = prefs.edit().putBoolean("voiceAutoSpeak", v).apply()
+    /** 语音识别引擎：offline=自带离线模型（推荐，不报错误码12）/ system=系统识别服务多路线兜底 */
+    var voiceEngine: String
+        get() = prefs.getString("voiceEngine", "offline") ?: "offline"
+        set(v) = prefs.edit().putString("voiceEngine", v).apply()
 
     fun history(): MutableList<HistoryItem> {
         val raw = prefs.getString("history", "[]") ?: "[]"

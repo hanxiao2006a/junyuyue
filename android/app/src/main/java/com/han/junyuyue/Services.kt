@@ -14,8 +14,11 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.ImageReader
+import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -38,7 +41,11 @@ import android.widget.TextView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
 import java.util.concurrent.Executors
+import kotlin.math.sqrt
 
 /** Shared live-subtitle state between capture service and UI. */
 object SubtitleBus {
@@ -347,6 +354,15 @@ class VoiceSubtitleService : Service() {
     private var lastError = 0
     private var lastRmsShowAt = 0L
 
+    // ---- 离线模型路线（v1.0.7 默认）：AudioRecord 采集 → Vosk 本机识别
+    // → 断句出原文 → 现有翻译引擎 → 悬浮窗。不依赖系统识别服务，
+    // OPPO 默认服务不支持英语报错误码12的问题在这条路线不存在。
+    @Volatile private var voskRunning = false
+    private var voskThread: Thread? = null
+    private var audioRecord: AudioRecord? = null
+    private var voskModel: Model? = null
+    private var voskRecognizer: Recognizer? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -359,6 +375,23 @@ class VoiceSubtitleService : Service() {
         VoiceBus.running = true
         startForegroundWithNotification()
         tts = TextToSpeech(this) { }
+        // 离线模型路线优先（默认）：模型已下载且语言有模型就走本机识别，
+        // 不碰系统识别服务；没模型/其他语言才落回系统多路线兜底。
+        val store0 = Store(this)
+        val offlineLang = VoskModels.langFor(store0.fromLang)
+        if (store0.voiceEngine == "offline" && offlineLang != null &&
+            VoskModels.installedDir(this, offlineLang) != null) {
+            OverlayService.update(
+                "君语悦语音字幕：离线模型加载中（${VoskModels.installedLabel(this, offlineLang)}），" +
+                    "不依赖系统识别服务，声音外放调大…")
+            startVosk(offlineLang)
+            return START_NOT_STICKY
+        }
+        if (store0.voiceEngine == "offline" && offlineLang != null) {
+            OverlayService.update(
+                "君语悦语音字幕：还没下载离线语音模型，先用系统识别顶着。" +
+                    "回君语悦语音页点「下载英语精准」下一次，之后断网也能识别、不报错误码12。")
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             OverlayService.update("君语悦：这台手机没有语音识别服务，语音字幕用不了")
             stopSelf()
@@ -368,6 +401,114 @@ class VoiceSubtitleService : Service() {
         handler.post { probeAndStart() }
         handler.postDelayed(watchdog, 20000)
         return START_NOT_STICKY
+    }
+
+    /**
+     * 离线识别主循环（后台线程）：16kHz 单声道采集，Vosk 流式解码，
+     * 中间结果实时上悬浮窗，断句（静音端点）出整句原文后翻译，
+     * 自动接着听下一句。音量用真实 PCM 计算，不误报。
+     */
+    private fun startVosk(lang: String) {
+        voskRunning = true
+        voskThread = Thread {
+            try {
+                val dir = VoskModels.installedDir(this, lang)
+                    ?: throw Exception("离线模型不见了，回语音页重新下载")
+                val model = Model(dir.absolutePath)
+                voskModel = model
+                val rec = Recognizer(model, 16000f)
+                voskRecognizer = rec
+                val minBuf = AudioRecord.getMinBufferSize(
+                    16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                if (minBuf <= 0) throw Exception("麦克风初始化失败（缓冲区大小$minBuf）")
+                @Suppress("MissingPermission")
+                val recorder = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuf, 16000 * 2))
+                if (recorder.state != AudioRecord.STATE_INITIALIZED)
+                    throw Exception("麦克风打不开：可能被其他App占用，或没给君语悦麦克风权限")
+                audioRecord = recorder
+                recorder.startRecording()
+                OverlayService.update(
+                    "君语悦语音字幕：离线模型正在听（${VoskModels.installedLabel(this, lang)}），" +
+                        "${mediaVolumeText()}，声音外放（戴耳机听不到）")
+                val buffer = ShortArray(4000) // 0.25秒一块
+                var lastPartial = ""
+                var lastPartialAt = 0L
+                var lastLevelAt = 0L
+                var heardAnySound = false
+                val startedAt = System.currentTimeMillis()
+                while (voskRunning && active) {
+                    val n = recorder.read(buffer, 0, buffer.size)
+                    if (n < 0) throw Exception("麦克风读取失败（错误码$n），可能被系统拦截")
+                    if (n == 0) continue
+                    // 真实音量：PCM 均方根，0=静音，越大越响
+                    var sum = 0.0
+                    for (i in 0 until n) sum += buffer[i].toDouble() * buffer[i]
+                    val rms = sqrt(sum / n)
+                    if (rms > 300) heardAnySound = true
+                    val now = System.currentTimeMillis()
+                    if (!heardAnySound && now - startedAt > 15000 &&
+                        now - lastLevelAt > 10000) {
+                        lastLevelAt = now
+                        OverlayService.update(
+                            "君语悦语音字幕：离线模型在听，但麦克风几乎没收到声音。" +
+                                "${mediaVolumeText()}，把外放调大、手机靠近音箱；" +
+                                "小窗播放系统可能压低音量，建议全屏。戴耳机听不到。")
+                    }
+                    val endpoint = rec.acceptWaveForm(buffer, n)
+                    if (endpoint) {
+                        val text = try {
+                            JSONObject(rec.result).optString("text").trim()
+                        } catch (_: Exception) { "" }
+                        lastPartial = ""
+                        if (text.isNotEmpty() && text != lastFinal) {
+                            lastFinal = text
+                            translateAndShow(text, lang)
+                        }
+                    } else if (now - lastPartialAt > 500) {
+                        lastPartialAt = now
+                        val partial = try {
+                            JSONObject(rec.partialResult).optString("partial").trim()
+                        } catch (_: Exception) { "" }
+                        if (partial.isNotEmpty() && partial != lastPartial) {
+                            lastPartial = partial
+                            VoiceBus.publish(partial, VoiceBus.translated)
+                            OverlayService.update("听到的原文：$partial")
+                        }
+                    }
+                }
+                // 停止时把最后一句残留结果也翻出来，不丢句
+                try {
+                    val tail = JSONObject(rec.finalResult).optString("text").trim()
+                    if (tail.isNotEmpty() && tail != lastFinal) {
+                        lastFinal = tail
+                        translateAndShow(tail, lang)
+                    }
+                } catch (_: Exception) {}
+            } catch (e: Exception) {
+                if (voskRunning && active) {
+                    OverlayService.update(
+                        "君语悦语音字幕：离线模型出错已停止——${e.message}。" +
+                            "可回语音页点「测试识别」检查模型，或切到「系统识别」再试。")
+                    VoiceBus.publish("", "离线模型出错：${e.message}")
+                    handler.postDelayed({ stopSelf() }, 1500)
+                }
+            } finally {
+                stopVoskResources()
+            }
+        }.apply { name = "junyuyue-vosk"; start() }
+    }
+
+    private fun stopVoskResources() {
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
+        try { voskRecognizer?.close() } catch (_: Exception) {}
+        voskRecognizer = null
+        try { voskModel?.close() } catch (_: Exception) {}
+        voskModel = null
     }
 
     /** 识别语言标签变体：完整标签、underscore 写法、短码依次试，每种有限次。 */
@@ -498,11 +639,11 @@ class VoiceSubtitleService : Service() {
                     java.util.concurrent.Executor { r -> handler.post(r) },
                     object : RecognitionSupportCallback {
                         override fun onSupportResult(support: RecognitionSupport) {
+                            // RecognitionSupport 的语言表本身就是 BCP-47 字符串标签
                             val all = (support.installedOnDeviceLanguages +
                                 support.supportedOnDeviceLanguages +
                                 support.pendingOnDeviceLanguages +
                                 support.onlineLanguages)
-                                .map { it.toLanguageTag() }
                             svc.supportedTags = all.filter {
                                 it.substringBefore('-').equals(langPrefix, true)
                             }
@@ -829,6 +970,7 @@ class VoiceSubtitleService : Service() {
             val store = Store(this)
             val from = when {
                 store.fromLang != "auto" -> store.fromLang
+                detectedLang == "zh-CN" || detectedLang == "en" -> detectedLang
                 !detectedLang.isNullOrBlank() ->
                     detectedLang.substringBefore('-').lowercase()
                 else -> "auto"
@@ -854,6 +996,9 @@ class VoiceSubtitleService : Service() {
     override fun onDestroy() {
         active = false
         listening = false
+        voskRunning = false
+        // 先停录音让识别线程退出循环，线程 finally 里释放模型
+        try { audioRecord?.stop() } catch (_: Exception) {}
         VoiceBus.running = false
         VoiceBus.listener?.invoke()
         handler.removeCallbacksAndMessages(null)

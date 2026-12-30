@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.isCtrlPressed) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_T -> { ShortcutBus.onTranslate?.invoke(); return true }
-                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.6", Toast.LENGTH_SHORT).show(); return true }
+                KeyEvent.KEYCODE_L -> { Toast.makeText(this, "君语悦 v1.0.7", Toast.LENGTH_SHORT).show(); return true }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -464,8 +464,9 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.0.6（2026-12-30）\n" +
-                    "更新：语音字幕多路线兜底修错误码12死循环（枚举手机全部识别服务逐个试、API33+预查语言支持、换服务不换标签死试、本机离线路线、标签变体有限次、全部失败列清路线和错误码并停止）；修正麦克风音量误报（旧版-10是初始值）；接入Gemma本地小模型（设置→Gemma本地模型，下载/导入后断网翻译）；按钮颜色12种；点击音效12种；语音字幕修复没听清（完整语言码、错误码中文提示）；" +
+                    "君语悦 v1.0.7（2026-12-30）\n" +
+                    "更新：自带离线语音识别模型（Vosk，语音页下载英语精准约125MB/英语轻量40MB/中文42MB，断点续传+SHA-256校验+导入zip+测试+删除，AudioRecord采集本机流式识别断句翻译，不依赖系统识别服务、不再报错误码12，断网可用；系统识别多路线保留兜底）；" +
+                    "语音字幕多路线兜底修错误码12死循环（枚举手机全部识别服务逐个试、API33+预查语言支持、换服务不换标签死试、本机离线路线、标签变体有限次、全部失败列清路线和错误码并停止）；修正麦克风音量误报（旧版-10是初始值）；接入Gemma本地小模型（设置→Gemma本地模型，下载/导入后断网翻译）；按钮颜色12种；点击音效12种；语音字幕修复没听清（完整语言码、错误码中文提示）；" +
                         "语音字幕改连续听声服务：没字幕只有外语声音时自动识别、自动翻译中文、悬浮窗显示，一句翻完自动接着听；" +
                         "含v1.0.1本机离线引擎修复。\n" +
                         "逆向 LunaTranslator（Windows视觉小说翻译）重做移动版。\n" +
@@ -478,7 +479,7 @@ fun App(sharedText: String) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "君语悦 v1.0.6 开发者文档：见App内说明，作者QQ 710013903")
+                    copyToClipboard(ctx, "君语悦 v1.0.7 开发者文档：见App内说明，作者QQ 710013903")
                     showDev = false
                 }) { Text("复制导出") }
             },
@@ -683,6 +684,28 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
     var translated by remember { mutableStateOf(VoiceBus.translated) }
     var running by remember { mutableStateOf(VoiceBus.running) }
     var autoSpeak by remember { mutableStateOf(store.voiceAutoSpeak) }
+    var voiceEngine by remember { mutableStateOf(store.voiceEngine) }
+    var modelStatus by remember { mutableStateOf(VoskModels.statusText(ctx)) }
+    var modelBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pickModel = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && !modelBusy) {
+            modelBusy = true; modelStatus = "导入离线语音模型中…"
+            scope.launch {
+                try {
+                    val msg = withContext(Dispatchers.IO) {
+                        VoskModels.importFromUri(ctx, uri) { modelStatus = it }
+                    }
+                    modelStatus = msg + "。" + VoskModels.statusText(ctx)
+                    voiceEngine = "offline"; store.voiceEngine = "offline"
+                } catch (e: Exception) {
+                    modelStatus = "导入失败：${e.message}"
+                } finally { modelBusy = false }
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         VoiceBus.listener = {
@@ -709,9 +732,74 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
                 "用法：先开悬浮窗权限→点开始→切到电影，把声音外放（戴耳机手机听不到）。" +
                 "识别语言跟随文本页「从」语言；选「自动检测」时手机支持就自动识别语言，不支持按英语听。" +
                 "视频本身有字幕时，用「实时字幕」框选字幕识别更准；语音适合没字幕只有声音。\n" +
-                "v1.0.6：开始后悬浮窗会显示正在试哪条识别路线（哪个服务/哪个语言）；全部失败会列出试过的路线和错误码并停止，截图发作者可定位。小窗播放时系统可能压低媒体音量，建议全屏+外放调大。",
+                "v1.0.7：新增自带离线语音模型（推荐默认），下载一次后在本机识别英语/中文，" +
+                "不依赖手机系统识别服务，不再报错误码12，断网也能听。" +
+                "系统识别保留作兜底（多路线逐条试）。小窗播放时系统可能压低媒体音量，建议全屏+外放调大。",
             fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp
         )
+        Text("语音识别引擎", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        EqualButtons(listOf("离线模型（推荐）", "系统识别"),
+            if (voiceEngine == "offline") 0 else 1) { i ->
+            voiceEngine = if (i == 0) "offline" else "system"
+            store.voiceEngine = voiceEngine
+            if (i == 0) modelStatus = VoskModels.statusText(ctx)
+        }
+        Text(modelStatus, fontSize = 14.sp, color = Color(0xFF333344), lineHeight = 21.sp)
+        EqualButtons(listOf("下载英语精准125MB", "下载英语轻量40MB")) { i ->
+            if (!modelBusy) {
+                val spec = if (i == 0) VoskModels.EN_PRECISE else VoskModels.EN_SMALL
+                modelBusy = true; modelStatus = "开始下载${spec.label}（建议WiFi）…"
+                scope.launch {
+                    try {
+                        val msg = withContext(Dispatchers.IO) {
+                            VoskModels.download(ctx, spec) { modelStatus = it }
+                        }
+                        modelStatus = msg + "。已切到离线模型，可断网识别英语。"
+                        voiceEngine = "offline"; store.voiceEngine = "offline"
+                    } catch (e: Exception) {
+                        modelStatus = "下载失败：${e.message}"
+                    } finally { modelBusy = false }
+                }
+            }
+        }
+        EqualButtons(listOf("下载中文42MB", "导入模型zip")) { i ->
+            if (!modelBusy) {
+                if (i == 1) pickModel.launch(arrayOf("*/*"))
+                else {
+                    modelBusy = true; modelStatus = "开始下载${VoskModels.CN_SMALL.label}（建议WiFi）…"
+                    scope.launch {
+                        try {
+                            val msg = withContext(Dispatchers.IO) {
+                                VoskModels.download(ctx, VoskModels.CN_SMALL) { modelStatus = it }
+                            }
+                            modelStatus = msg + "。已切到离线模型，可断网识别中文。"
+                            voiceEngine = "offline"; store.voiceEngine = "offline"
+                        } catch (e: Exception) {
+                            modelStatus = "下载失败：${e.message}"
+                        } finally { modelBusy = false }
+                    }
+                }
+            }
+        }
+        EqualButtons(listOf("测试识别", "删除模型")) { i ->
+            if (!modelBusy) {
+                if (i == 1) {
+                    modelStatus = VoskModels.deleteAll(ctx) + "。" + VoskModels.statusText(ctx)
+                } else {
+                    modelBusy = true; modelStatus = "测试离线模型中（加载模型要几秒）…"
+                    scope.launch {
+                        try {
+                            val lang = VoskModels.langFor(fromLang) ?: "en"
+                            modelStatus = withContext(Dispatchers.IO) {
+                                VoskModels.testLoad(ctx, lang)
+                            }
+                        } catch (e: Exception) {
+                            modelStatus = "测试失败：${e.message}"
+                        } finally { modelBusy = false }
+                    }
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("译文自动朗读", Modifier.weight(1f))
             Switch(autoSpeak, { autoSpeak = it; store.voiceAutoSpeak = it })
@@ -732,8 +820,15 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
         }
         if (!running) {
             EqualButtons(listOf("开始语音字幕翻译"), 0) {
+                val offlineLang = VoskModels.langFor(fromLang)
                 when {
                     !Settings.canDrawOverlays(ctx) -> onStatus("先开启悬浮窗权限再开始")
+                    voiceEngine == "offline" && offlineLang != null &&
+                        VoskModels.installedDir(ctx, offlineLang) == null -> {
+                        modelStatus = VoskModels.statusText(ctx)
+                        onStatus("还没下载离线语音模型：先点上方「下载英语精准125MB」下一次，" +
+                            "或把引擎切到「系统识别」")
+                    }
                     ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED ->
                         micPerm.launch(Manifest.permission.RECORD_AUDIO)
@@ -1014,7 +1109,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             "文本：输入/粘贴/分享进来，点翻译。\n" +
                 "OCR：拍照或选图识别文字再翻译。\n" +
                 "字幕：选区域→开悬浮窗权限→开始实时字幕→切到电影。\n" +
-                "语音：没字幕只有声音时，语音页开悬浮窗权限→开始语音字幕翻译→切到电影外放，自动识别翻译悬浮显示。错误码12=当前识别服务不支持所选语言，v1.0.6会自动换其他识别服务/离线路线逐条试，全部失败列清路线后停止。\n" +
+                "语音：没字幕只有声音时，语音页先下载离线语音模型（英语精准约125MB，WiFi下一次）→开悬浮窗权限→开始语音字幕翻译→切到电影外放，自动识别翻译悬浮显示，断网也能用、不报错误码12。引擎可选离线模型（推荐）/系统识别（兜底多路线）。模型可导入zip、测试、删除。\n" +
                 "Gemma本地：设置→Gemma本地模型下载/导入模型，再选Gemma本地引擎，断网翻译。\n" +
                 "按钮颜色/点击音效：设置里各12种，点选立即生效，音效可关。\n" +
                 "历史：点记录回填，星标收藏，可导出Anki。\n" +
@@ -1023,7 +1118,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.0.6，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.0.7，已是最新（发布页有新版时会提示）")
         }
     }
 }
