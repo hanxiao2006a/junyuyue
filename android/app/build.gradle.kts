@@ -12,33 +12,35 @@ android {
         applicationId = "com.han.junyuyue"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.1.0"
     }
 
     signingConfigs {
         create("han") {
-            // 与晓寒其他App同一固定签名，覆盖安装不丢数据（keystore随仓库提供时启用）
+            // 与晓寒其他App同一固定签名，覆盖安装不丢数据。
+            // v1.1.0起强制：keystore缺失直接构建失败，绝不静默回退到
+            // GitHub Actions每次新生成的debug证书（那会让覆盖安装报包损坏）。
             val ks = file("keystore/han-signing.p12")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = "jindouyun2026"
-                keyAlias = "jindouyun"
-                keyPassword = "jindouyun2026"
-                storeType = "PKCS12"
+            if (!ks.exists()) {
+                throw GradleException(
+                    "固定签名keystore缺失: android/app/keystore/han-signing.p12，" +
+                        "拒绝构建（回退debug随机签名会导致覆盖安装报包损坏）"
+                )
             }
+            storeFile = ks
+            storePassword = "jindouyun2026"
+            keyAlias = "jindouyun"
+            keyPassword = "jindouyun2026"
+            storeType = "PKCS12"
         }
     }
     buildTypes {
         debug {
-            if (file("keystore/han-signing.p12").exists()) {
-                signingConfig = signingConfigs.getByName("han")
-            }
+            signingConfig = signingConfigs.getByName("han")
         }
         release {
-            if (file("keystore/han-signing.p12").exists()) {
-                signingConfig = signingConfigs.getByName("han")
-            }
+            signingConfig = signingConfigs.getByName("han")
             isMinifyEnabled = false
         }
     }
@@ -48,6 +50,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    androidResources { noCompress += listOf("task", "zip") }
 }
 
 dependencies {
