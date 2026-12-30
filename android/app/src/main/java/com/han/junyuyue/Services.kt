@@ -22,6 +22,7 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -115,7 +116,7 @@ class OverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     lp.x = startX + (ev.rawX - downX).toInt()
                     lp.y = startY - (ev.rawY - downY).toInt()
-                    wm?.updateViewLayout(tv, lp)
+                    try { wm?.updateViewLayout(tv, lp) } catch (_: Exception) {}
                     true
                 }
                 else -> false
@@ -127,7 +128,24 @@ class OverlayService : Service() {
         }
         view = tv
         params = lp
-        wm?.addView(tv, lp)
+        // v1.1.1: permission may be revoked / fullscreen transition may reject
+        // the window; never crash, report and stop cleanly.
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            SubtitleBus.publish("", "悬浮窗权限没开：设置→应用→君语悦→悬浮窗，允许后重试")
+            stopSelf(); return
+        }
+        try { wm?.addView(tv, lp) } catch (e: Exception) {
+            SubtitleBus.publish("", "悬浮窗打开失败：${e.message}，请重开悬浮窗权限后重试")
+            stopSelf()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Fullscreen/landscape switch: keep window attached, clamp offset.
+        val tv = view ?: return; val lp = params ?: return
+        lp.x = 0; if (lp.y < 0) lp.y = 0
+        try { wm?.updateViewLayout(tv, lp) } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
@@ -156,37 +174,122 @@ class CaptureService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // v1.1.1 whole-screen crash fix. Root causes on targetSdk 35 /
+    // Android 14+: (1) createVirtualDisplay throws SecurityException if
+    // MediaProjection.Callback was not registered first -- single-app
+    // capture can take a different path, whole-screen hits it every
+    // time; (2) foreground service (mediaProjection type) must be
+    // running before getMediaProjection/createVirtualDisplay;
+    // (3) full-resolution ImageReader (e.g. 1440x3200 RGBA) plus a
+    // full-size bitmap copy every 2.5s risks OOM in fullscreen video.
+    // Fix order: startForeground -> getMediaProjection ->
+    // registerCallback -> createVirtualDisplay at capped resolution,
+    // everything guarded: report reason in overlay, never crash.
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            SubtitleBus.running = false
+            OverlayService.update("君语悦实时字幕：录屏已被系统停止，重新点开始实时字幕并选整个屏幕")
+            stopSelf()
+        }
+    }
+    @Volatile private var captureW = 0
+    @Volatile private var captureH = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (SubtitleBus.running && projection != null) return START_NOT_STICKY
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
         @Suppress("DEPRECATION")
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33)
             intent?.getParcelableExtra("data", Intent::class.java)
         else intent?.getParcelableExtra("data")
-        if (data == null) {
+        if (data == null || resultCode == 0) {
+            OverlayService.update("君语悦实时字幕：没拿到录屏授权，重新点开始并选整个屏幕")
             stopSelf()
             return START_NOT_STICKY
         }
-        startForegroundWithNotification()
-        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = mpm.getMediaProjection(resultCode, data)
+        return try {
+            startForegroundWithNotification()
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val proj = mpm.getMediaProjection(resultCode, data)
+                ?: throw IllegalStateException("系统没返回录屏会话")
+            projection = proj
+            proj.registerCallback(projectionCallback, handler)
+            val (w, h, dpi) = cappedDisplaySize()
+            captureW = w; captureH = h
+            val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+            imageReader = reader
+            virtualDisplay = proj.createVirtualDisplay(
+                "junyuyue", w, h, dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface, null, handler
+            ) ?: throw IllegalStateException("虚拟显示创建失败")
+            SubtitleBus.running = true
+            schedule()
+            START_NOT_STICKY
+        } catch (e: Throwable) {
+            SubtitleBus.running = false
+            OverlayService.update(
+                "君语悦实时字幕启动失败（没闪退）：${e.javaClass.simpleName} ${e.message ?: ""}。" +
+                    "请确认选整个屏幕、悬浮窗权限已开，再点开始重试")
+            cleanupCapture()
+            stopSelf()
+            START_NOT_STICKY
+        }
+    }
+
+    /** Real display size capped to 1280 wide: OCR only needs subtitle
+     *  region; full-res RGBA frames in fullscreen video OOM-crash. */
+    private fun cappedDisplaySize(): Triple<Int, Int, Int> {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
-        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        val w = metrics.widthPixels
-        val h = metrics.heightPixels
-        imageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-        virtualDisplay = projection?.createVirtualDisplay(
-            "junyuyue", w, h, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface, null, handler
-        )
-        SubtitleBus.running = true
-        schedule()
-        return START_NOT_STICKY
+        (getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+            .defaultDisplay.getRealMetrics(metrics)
+        var w = metrics.widthPixels.coerceAtLeast(2)
+        var h = metrics.heightPixels.coerceAtLeast(2)
+        val maxSide = 1280
+        if (maxOf(w, h) > maxSide) {
+            val scale = maxSide.toFloat() / maxOf(w, h)
+            w = (w * scale).toInt().coerceAtLeast(2)
+            h = (h * scale).toInt().coerceAtLeast(2)
+        }
+        // VirtualDisplay/ImageReader prefer even dimensions.
+        if (w % 2 == 1) w--; if (h % 2 == 1) h--
+        return Triple(w, h, metrics.densityDpi.coerceAtLeast(1))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Entering/leaving fullscreen rotates/resizes the display:
+        // resize virtual display + swap ImageReader instead of keeping
+        // stale portrait dimensions (crash/garbage frames).
+        val proj = projection ?: return
+        if (!SubtitleBus.running) return
+        try {
+            val (w, h, dpi) = cappedDisplaySize()
+            if (w == captureW && h == captureH) return
+            val oldReader = imageReader
+            val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+            imageReader = reader; captureW = w; captureH = h
+            virtualDisplay?.resize(w, h, dpi)
+            virtualDisplay?.surface = reader.surface
+            oldReader?.close()
+        } catch (e: Throwable) {
+            OverlayService.update("君语悦实时字幕：全屏切换适配失败（没闪退）：${e.message}，退出全屏或重新开始字幕")
+        }
+    }
+
+    private fun cleanupCapture() {
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
+        virtualDisplay = null
+        try { projection?.unregisterCallback(projectionCallback) } catch (_: Throwable) {}
+        try { projection?.stop() } catch (_: Throwable) {}
+        projection = null
+        try { imageReader?.close() } catch (_: Throwable) {}
+        imageReader = null
     }
 
     private fun startForegroundWithNotification() {
@@ -203,10 +306,14 @@ class CaptureService : Service() {
             .setContentText("正在识别屏幕字幕区域并翻译")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(1, notif)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(1, notif)
+        } catch (e: Throwable) {
+            // Android 14+ can reject typed FGS if consent state changed;
+            // surface it instead of crashing the whole app.
+            throw IllegalStateException("前台服务启动被系统拒绝：${e.message}")
         }
     }
 
@@ -228,11 +335,12 @@ class CaptureService : Service() {
         busy = true
         io.execute {
             try {
+                if (image.planes.isEmpty()) { busy = false; return@execute }
                 val plane = image.planes[0]
                 val buffer = plane.buffer
                 val pixelStride = plane.pixelStride
                 val rowStride = plane.rowStride
-                val rowPadding = rowStride - pixelStride * image.width
+                val rowPadding = (rowStride - pixelStride * image.width).coerceAtLeast(0)
                 val bmp = Bitmap.createBitmap(
                     image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888
                 )
@@ -241,7 +349,9 @@ class CaptureService : Service() {
                 val top = (image.height * store.regionTop.coerceIn(0, 98) / 100)
                 val bottom = (image.height * store.regionBottom.coerceIn(1, 100) / 100)
                 val cropH = (bottom - top).coerceAtLeast(10)
-                val cropped = Bitmap.createBitmap(bmp, 0, top, image.width, cropH)
+                val safeTop = top.coerceIn(0, (image.height - 1).coerceAtLeast(0))
+                val safeH = cropH.coerceAtMost(image.height - safeTop).coerceAtLeast(1)
+                val cropped = Bitmap.createBitmap(bmp, 0, safeTop, image.width, safeH)
                 val recognizer = TextRecognition.getClient(
                     ChineseTextRecognizerOptions.Builder().build()
                 )
@@ -265,7 +375,8 @@ class CaptureService : Service() {
                         busy = false
                     }
                     .addOnFailureListener { busy = false }
-            } catch (_: Exception) {
+                    .addOnCompleteListener { recognizer.close() }
+            } catch (_: Throwable) {
                 busy = false
             } finally {
                 image.close()
@@ -276,9 +387,8 @@ class CaptureService : Service() {
     override fun onDestroy() {
         SubtitleBus.running = false
         handler.removeCallbacksAndMessages(null)
-        virtualDisplay?.release()
-        projection?.stop()
-        imageReader?.close()
+        cleanupCapture()
+        try { io.shutdownNow() } catch (_: Throwable) {}
         super.onDestroy()
     }
 }
