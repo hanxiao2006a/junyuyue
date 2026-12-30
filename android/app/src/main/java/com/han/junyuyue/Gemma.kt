@@ -129,11 +129,11 @@ object GemmaLocal {
         val errors = mutableListOf<String>()
         for ((src, label) in sources) {
             try {
-                onProgress("正在用$label下载Gemma…")
+                onProgress("正在用${label}下载Gemma…")
                 return downloadFrom(ctx, src, label, hfToken, onProgress)
             } catch (e: Exception) {
                 errors.add("$label：${e.message}")
-                onProgress("$label失败，自动切换下一个源…")
+                onProgress("${label}失败，自动切换下一个源…")
             }
         }
         throw Exception("全部下载源都失败：${errors.joinToString("；")}。可浏览器下好文件后点「导入模型文件」")
@@ -167,8 +167,8 @@ object GemmaLocal {
                         val pct = if (total > 0) (done * 100 / total).toInt() else -1
                         if (pct != lastPct) {
                             lastPct = pct
-                            onProgress(if (pct >= 0) "$label下载Gemma $pct%（${done / 1024 / 1024}/${total / 1024 / 1024}MB）"
-                                       else "$label下载Gemma ${done / 1024 / 1024}MB…")
+                            onProgress(if (pct >= 0) "${label}下载Gemma $pct%（${done / 1024 / 1024}/${total / 1024 / 1024}MB）"
+                                       else "${label}下载Gemma ${done / 1024 / 1024}MB…")
                         }
                     }
                 }
