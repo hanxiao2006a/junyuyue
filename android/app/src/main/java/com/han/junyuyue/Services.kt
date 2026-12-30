@@ -375,7 +375,7 @@ class CaptureService : Service() {
                 if (text.length >= 2 && text != lastText) {
                     lastText = text
                     val translated = try {
-                        Translator.translate(text, store.fromLang, store.toLang, store)
+                        Translator.translate(text, store.fromLang, store.toLang, store, "subtitle")
                     } catch (e: Exception) {
                         "翻译失败：${e.message}"
                     }
@@ -1102,7 +1102,7 @@ class VoiceSubtitleService : Service() {
                 else -> "auto"
             }
             val translated = try {
-                Translator.translate(text, from, store.toLang, store)
+                Translator.translate(text, from, store.toLang, store, "voice")
             } catch (e: Exception) {
                 "翻译失败：${e.message}"
             }

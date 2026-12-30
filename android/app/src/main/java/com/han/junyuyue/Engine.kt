@@ -118,6 +118,14 @@ class Store(ctx: Context) {
      * 流畅断网可用）/ online=线上模型（系统/在线识别+在线翻译，本地不理想时切）。
      * 切换即时生效、重启保留；与 voiceEngine 同步（local<->offline，online<->system）。
      */
+    /** v1.1.4 结合上下文纠正翻译开关（默认开）：带前几段原文+译文给引擎 */
+    var contextCorrect: Boolean
+        get() = prefs.getBoolean("contextCorrect", true)
+        set(v) = prefs.edit().putBoolean("contextCorrect", v).apply()
+    /** 上下文带几段（1-5，默认3） */
+    var contextCount: Int
+        get() = prefs.getInt("contextCount", 3).coerceIn(1, 5)
+        set(v) = prefs.edit().putInt("contextCount", v.coerceIn(1, 5)).apply()
     var modelMode: String
         get() = prefs.getString("modelMode", "local") ?: "local"
         set(v) {
@@ -260,27 +268,48 @@ object Translator {
         }
     }
 
-    private fun llm(text: String, from: String, to: String, store: Store): String =
-        LlmClient.translate(store, store.onlineProvider, text, from, to)
+    private fun llm(text: String, from: String, to: String, store: Store,
+                    context: List<ContextPair> = emptyList()): String =
+        LlmClient.translate(store, store.onlineProvider, text, from, to, context)
 
     /** Blocking call; run on IO dispatcher.
      *  Selected engine first, then every other free engine, so a blocked
      *  or quota-exhausted online engine never leaves the user with nothing. */
-    fun translate(text: String, from: String, to: String, store: Store): String =
-        translateMode(text, from, to, store, null)
+    fun translate(text: String, from: String, to: String, store: Store,
+                  channel: String = "text"): String =
+        translateMode(text, from, to, store, null, channel)
 
-    /** modeOverride: API/MCP 调用时临时指定 local/online，不改用户设置。 */
+    /**
+     * modeOverride: API/MCP 调用时临时指定 local/online，不改用户设置。
+     * channel: 上下文通道（subtitle/voice/text/ocr/file/api/test），
+     *          v1.1.4 结合上下文纠正：开关开时带该通道前几段给引擎，
+     *          翻完自动记入；explicitContext 非空时用调用方给的前文
+     *          （API 可传 context 数组），不读不写通道记忆。
+     *          channel=test 不记上下文（测试连接不污染记忆）。
+     */
     fun translateMode(text: String, from: String, to: String, store: Store,
-                      modeOverride: String?): String {
+                      modeOverride: String?, channel: String = "text",
+                      explicitContext: List<ContextPair>? = null): String {
         val t = text.trim()
         if (t.isEmpty()) return ""
         val mode = modeOverride ?: store.modelMode
+        val context: List<ContextPair> = when {
+            !store.contextCorrect -> emptyList()
+            explicitContext != null -> explicitContext.takeLast(store.contextCount)
+            channel == "test" -> emptyList()
+            else -> ContextMemory.get(channel, from, to, store.contextCount)
+        }
+        fun done(out: String): String {
+            if (store.contextCorrect && explicitContext == null && channel != "test")
+                ContextMemory.record(channel, from, to, t, out)
+            return out
+        }
         // 本地模型（默认）：本机离线翻译优先，失败自动线上兜底不报错；
         // 线上模型：在线翻译优先（大模型/Gemma按设置页引擎），失败本机兜底。
         if (mode == "online" && store.engine == "llm")
-            return llm(t, from, to, store)
+            return done(llm(t, from, to, store, context))
         if (mode == "online" && store.engine == "gemma")
-            return GemmaLocal.translate(store.appContext, t, from, to)
+            return done(GemmaLocal.translate(store.appContext, t, from, to, context))
         val order = if (mode == "online")
             when (store.engine) {
                 "mymemory" -> listOf("mymemory", "google", "mlkit")
@@ -289,15 +318,25 @@ object Translator {
             }
         else
             listOf("mlkit", "google", "mymemory")
+        // 免费引擎上下文策略：前文拼接一起送翻再截本段（见TranslateContext），
+        // 截取失败退回只翻本段，绝不把前文译文当本段结果。
+        val joined = ContextCorrect.joinInput(context, t)
         val errors = mutableListOf<String>()
         for (eng in order) {
             try {
-                val out = when (eng) {
-                    "mlkit" -> mlkit(t, from, to)
-                    "mymemory" -> myMemory(t, from, to)
-                    else -> google(t, from, to)
+                fun run(input: String) = when (eng) {
+                    "mlkit" -> mlkit(input, from, to)
+                    "mymemory" -> myMemory(input, from, to)
+                    else -> google(input, from, to)
                 }
-                if (out.isNotBlank()) return out
+                if (joined != null) {
+                    val extracted = try {
+                        ContextCorrect.extractCurrent(run(joined), context.size)
+                    } catch (_: Exception) { null }
+                    if (!extracted.isNullOrBlank()) return done(extracted)
+                }
+                val out = run(t)
+                if (out.isNotBlank()) return done(out)
                 errors.add("$eng 无结果")
             } catch (e: Exception) {
                 errors.add("$eng：${e.message}")

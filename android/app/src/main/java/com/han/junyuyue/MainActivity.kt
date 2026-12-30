@@ -306,7 +306,7 @@ fun App(sharedText: String) {
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    Translator.translate(text, fromLang, toLang, store)
+                    Translator.translate(text, fromLang, toLang, store, "text")
                 }
                 output = result
                 status = "翻译完成"
@@ -507,7 +507,8 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.1.3（2026-12-30）\n" +
+                    "君语悦 v1.1.4（2026-12-30）\n" +
+                    "更新：结合上下文纠正翻译（默认开，设置→上下文纠正翻译可关/选前2/3/5段/清空记忆）：实时字幕/语音/文本/OCR/文件导入翻译自动带前几段原文+译文，分通道记忆互不串话，换语言自动清空、15分钟过期；Gemma/大模型提示词含前文对照，要求纠正代词指代、人名术语一致、断句补全，只输出本段；免费引擎（本机离线/Google/MyMemory）前文拼接一起翻再截本段，截取失败退回只翻本段；API/MCP的/translate与translate_text可传context数组[{src,dst}]。单句指代不清、术语前后不一、字幕半句的问题靠前文纠正，翻译更准确）；\n" +
                     "更新：一键导入文件翻译朗读（文本页下方：TXT/Markdown/Word(.docx)/Excel(.xlsx)/PDF 本地真解析提取文字不上传，分段翻译带进度、朗读原文/译文、一键导出Word真.docx/TXT分享或保存；扫描件PDF无文字层提示逐页OCR识别后再翻译；旧版.doc/.xls提示另存为新格式）；\n" +
                     "更新：OCR识别准确率提升（旧版所有OCR都只用中文模型读英文/日文字幕、原图直入不放大不增强、识别结果不清理；新版按源语言选模型：英语等拉丁语用拉丁模型、日语用日文模型、中文用中文模型、自动检测双模型投票，原图放大与灰度对比度锐化增强图双变体按置信度投票，低置信噪声行过滤，文字清理去杂符号，实时字幕采集限宽1280→1600、多帧合并选更完整一句、相册照片按EXIF方向摆正再识别）；全文记录（实时字幕/语音翻译从开始到结束自动记录每一段，时间戳+原文+译文；历史→全文记录点开看完整记录，全文/分段切换，全文与分段都可一键导出Word真.docx/TXT，分享或保存到文件）；语言互换修复（文本/字幕/语音三页互换按钮真交换源/目标语言并同步界面引擎，自动检测时按已识别/默认语言明确交换）；四页一键导出（文本页原文+译文、OCR页识别文字+译文、字幕/语音页最近一次记录全文/分段切换，均可分享/保存Word真.docx与TXT）；\n" +
                     "更新：修复录屏选整个屏幕闪退（安卓14+必须先注册录屏回调再建虚拟显示、全屏整屏高清帧内存过大、旋转全屏尺寸不更新；新版顺序改为前台服务→录屏会话→注册回调→限宽1280建虚拟显示，全屏切换自动适配尺寸，失败在悬浮窗报原因不闪退）；\n" +
@@ -630,7 +631,7 @@ fun FileImportCard(store: Store, fromLang: String, toLang: String,
                     onStatus("分段翻译中 ${i + 1}/${chunks.size}…")
                     val r = withContext(Dispatchers.IO) {
                         try {
-                            Translator.translate(chunk, fromLang, toLang, store)
+                            Translator.translate(chunk, fromLang, toLang, store, "file")
                         } catch (e: Exception) {
                             "【第${i + 1}段翻译失败：${e.message}】\n$chunk"
                         }
@@ -827,7 +828,7 @@ fun OcrTab(store: Store, fromLang: String, toLang: String,
                     scope.launch {
                         try {
                             translated = withContext(Dispatchers.IO) {
-                                Translator.translate(ocrText, fromLang, toLang, store)
+                                Translator.translate(ocrText, fromLang, toLang, store, "ocr")
                             }
                             store.addHistory(HistoryItem(ocrText, translated, fromLang, toLang,
                                 System.currentTimeMillis()))
@@ -1486,6 +1487,9 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
     var colorIndex by remember { mutableStateOf(store.buttonColorIndex) }
     var soundIndex by remember { mutableStateOf(store.clickSoundIndex) }
     var soundOn by remember { mutableStateOf(store.clickSoundOn) }
+    var ctxOn by remember { mutableStateOf(store.contextCorrect) }
+    var ctxCount by remember { mutableStateOf(store.contextCount) }
+    var ctxSummary by remember { mutableStateOf(ContextMemory.summary()) }
 
     SectionCard("API与MCP（给别的软件调用）") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1651,6 +1655,27 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             }
         }
     }
+    SectionCard("上下文纠正翻译（更准确）") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("结合上下文纠正翻译（默认开）", Modifier.weight(1f))
+            Switch(ctxOn, { ctxOn = it; store.contextCorrect = it
+                if (!it) { ContextMemory.clearAll(); ctxSummary = ContextMemory.summary() } })
+        }
+        Text("翻译时带上前几段原文+译文：代词指代按前文确定、人名术语前后一致、" +
+            "字幕断句补全意思。字幕/语音/文本/OCR/文件各记各的，换语言自动清空，" +
+            "15分钟没新内容自动过期。Gemma/大模型把前文写进提示词；免费引擎把前文" +
+            "拼接一起翻再截本段。当前记忆：$ctxSummary",
+            fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
+        Text("带前几段上下文：")
+        EqualButtons(listOf("前2段", "前3段（推荐）", "前5段"),
+            listOf(2, 3, 5).indexOf(ctxCount)) { i ->
+            ctxCount = listOf(2, 3, 5)[i]; store.contextCount = ctxCount
+        }
+        EqualButtons(listOf("清空上下文记忆")) {
+            ContextMemory.clearAll(); ctxSummary = ContextMemory.summary()
+            onStatus("上下文记忆已清空，下一段从零开始")
+        }
+    }
     SectionCard("显示与字幕") {
         Text("译文字号：${fontSize.toInt()}")
         Slider(fontSize, { fontSize = it; store.fontSize = it.toInt() }, valueRange = 14f..30f)
@@ -1703,7 +1728,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.1.3，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.1.4，已是最新（发布页有新版时会提示）")
         }
     }
 }
@@ -1802,7 +1827,7 @@ fun OnlineModelDialog(store: Store, onDone: (String) -> Unit, onDismiss: () -> U
                                 try {
                                     val prev = store.engine; store.engine = sel
                                     val out = withContext(Dispatchers.IO) {
-                                        Translator.translateMode("hello", "en", "zh-CN", store, "online")
+                                        Translator.translateMode("hello", "en", "zh-CN", store, "online", "test")
                                     }
                                     status = "连接成功：${if (sel == "google") "Google" else "MyMemory"} hello→$out"
                                     store.engine = prev

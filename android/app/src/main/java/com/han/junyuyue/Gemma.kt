@@ -222,12 +222,15 @@ object GemmaLocal {
 
     /** 阻塞调用，放 IO 线程。首次加载模型需数秒，之后常驻内存。 */
     @Synchronized
-    fun translate(ctx: Context, text: String, from: String, to: String): String {
+    fun translate(ctx: Context, text: String, from: String, to: String,
+                  context: List<ContextPair> = emptyList()): String {
         val llm = inference(ctx)
         val fromName = Langs.byCode(if (from == "auto") Translator.detectLang(text) else from).name
         val toName = Langs.byCode(to).name
         val prompt = "Translate the following text from $fromName to $toName. " +
-            "Output only the translation, no explanation, no quotes.\n\n$text"
+            "Output only the translation, no explanation, no quotes." +
+            ContextCorrect.promptBlock(context) +
+            "\n\n要翻译的本段：\n$text"
         val session = LlmInferenceSession.createFromOptions(
             llm,
             LlmInferenceSession.LlmInferenceSessionOptions.builder()

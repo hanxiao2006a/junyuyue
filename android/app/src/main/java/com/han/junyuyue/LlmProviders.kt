@@ -207,7 +207,8 @@ object LlmClient {
 
     /** 用指定供应商翻译；没Key直接报具体原因，不假装可用。 */
     fun translate(store: Store, providerId: String, text: String,
-                  from: String, to: String): String {
+                  from: String, to: String,
+                  context: List<ContextPair> = emptyList()): String {
         val p = LlmProviders.byId(providerId)
         val key = store.llmKey(providerId)
         if (key.isBlank())
@@ -218,7 +219,11 @@ object LlmClient {
         val base = store.llmBase(providerId).trim().trimEnd('/')
         val fromName = Langs.byCode(from).name
         val toName = Langs.byCode(to).name
-        val sys = "你是专业翻译。把用户文本从${fromName}翻译成${toName}，只输出译文，不要解释，不要加引号。"
+        val terms = ContextCorrect.terms(context)
+        val sys = "你是专业翻译。把用户文本从${fromName}翻译成${toName}，只输出译文，不要解释，不要加引号。" +
+            ContextCorrect.promptBlock(context) +
+            if (terms.isEmpty()) "" else
+                "\n前文出现的人名/术语（译法与前文保持一致）：${terms.joinToString("、")}"
         return if (p.nativeClaude) {
             val body = JSONObject().put("model", model).put("max_tokens", 2048)
                 .put("system", sys)

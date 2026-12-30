@@ -11,9 +11,6 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.IBinder
 import android.util.Base64
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -24,9 +21,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * 开放 API + MCP 服务（v1.0.8，Han 要求方便别的软件调用）。
@@ -241,6 +236,18 @@ class ApiService : Service() {
         429 -> "Too Many Requests"; else -> "Internal Server Error"
     }
 
+    /** v1.1.4 API 可选 context 数组 [{src,dst}]：结合上下文纠正翻译。 */
+    private fun parseContext(req: JSONObject): List<ContextPair>? {
+        val arr = req.optJSONArray("context") ?: return null
+        val out = mutableListOf<ContextPair>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val src = o.optString("src"); val dst = o.optString("dst")
+            if (src.isNotBlank()) out.add(ContextPair(src, dst))
+        }
+        return out.ifEmpty { null }
+    }
+
     private fun route(sock: Socket, method: String, path: String, body: String) {
         when {
             method == "GET" && path == "/health" ->
@@ -254,7 +261,8 @@ class ApiService : Service() {
                 val engine = req.optString("engine", "")
                 val out = Translator.translateMode(
                     text, from, to, Store(this),
-                    if (engine == "online") "online" else if (engine == "local") "local" else null)
+                    if (engine == "online") "online" else if (engine == "local") "local" else null,
+                    "api", parseContext(req))
                 respond(sock, 200, JSONObject()
                     .put("text", text).put("translated", out)
                     .put("from", from).put("to", to)
@@ -264,7 +272,7 @@ class ApiService : Service() {
                 val req = JSONObject(body)
                 val b64 = req.optString("image_base64")
                 if (b64.isBlank()) return respond(sock, 400, err("缺参数 image_base64"))
-                val text = ocrBase64(b64)
+                val text = ocrBase64(b64, req.optString("from", "auto"))
                 val result = JSONObject().put("text", text)
                 if (req.optBoolean("translate", false) && text.isNotBlank()) {
                     val from = req.optString("from", "auto")
@@ -272,7 +280,8 @@ class ApiService : Service() {
                     val engine = req.optString("engine", "")
                     result.put("translated", Translator.translateMode(
                         text, from, to, Store(this),
-                        if (engine == "online") "online" else if (engine == "local") "local" else null))
+                        if (engine == "online") "online" else if (engine == "local") "local" else null,
+                        "api", parseContext(req)))
                 }
                 respond(sock, 200, result)
             }
@@ -286,7 +295,7 @@ class ApiService : Service() {
     }
 
     private fun healthJson(): JSONObject = JSONObject()
-        .put("ok", true).put("app", "君语悦").put("version", "1.0.8")
+        .put("ok", true).put("app", "君语悦").put("version", "1.1.4")
         .put("port", ApiConfig.PORT)
         .put("modelMode", Store(this).modelMode)
 
@@ -314,21 +323,15 @@ class ApiService : Service() {
         return JSONObject().put("models", arr)
     }
 
-    private fun ocrBase64(b64: String): String {
+    private fun ocrBase64(b64: String, lang: String = "auto"): String {
         val bytes = Base64.decode(b64, Base64.DEFAULT)
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw Exception("图片解码失败，不是有效图片")
-        val latch = CountDownLatch(1)
-        var result = ""
-        var error: Exception? = null
-        val recognizer = TextRecognition.getClient(
-            ChineseTextRecognizerOptions.Builder().build())
-        recognizer.process(InputImage.fromBitmap(bmp, 0))
-            .addOnSuccessListener { result = it.text; latch.countDown() }
-            .addOnFailureListener { error = it; latch.countDown() }
-        if (!latch.await(60, TimeUnit.SECONDS)) throw Exception("OCR超时")
-        error?.let { throw Exception("OCR失败：${it.message}") }
-        return result
+        // v1.1.2 OCR accuracy: same OcrEngine as UI (language-matched
+        // model, upscale/enhance voting, cleanup), lang from caller.
+        return kotlinx.coroutines.runBlocking {
+            OcrEngine.recognize(bmp, lang.ifBlank { "auto" }).text
+        }
     }
 
     // ---- MCP over HTTP（Streamable HTTP 无状态，JSON-RPC 2.0） ----
@@ -345,7 +348,7 @@ class ApiService : Service() {
                 .put("capabilities", JSONObject().put("tools",
                     JSONObject().put("listChanged", false)))
                 .put("serverInfo", JSONObject()
-                    .put("name", "junyuyue").put("version", "1.0.8"))))
+                    .put("name", "junyuyue").put("version", "1.1.4"))))
             "notifications/initialized" -> respond(sock, 202, null)
             "ping" -> respond(sock, 200, rpcResult(id, JSONObject()))
             "tools/list" -> respond(sock, 200, rpcResult(id,
@@ -419,19 +422,21 @@ class ApiService : Service() {
             JSONObject().put("translated", Translator.translateMode(
                 text, args.optString("from", "auto"), args.optString("to", "zh-CN"),
                 Store(this),
-                if (engine == "online") "online" else if (engine == "local") "local" else null))
+                if (engine == "online") "online" else if (engine == "local") "local" else null,
+                "api", parseContext(args)))
         }
         "ocr_image" -> {
             val b64 = args.optString("image_base64")
             if (b64.isBlank()) throw Exception("缺参数 image_base64")
-            val text = ocrBase64(b64)
+            val text = ocrBase64(b64, args.optString("from", "auto"))
             val o = JSONObject().put("text", text)
             if (args.optBoolean("translate", false) && text.isNotBlank()) {
                 val engine = args.optString("engine", "")
                 o.put("translated", Translator.translateMode(
                     text, args.optString("from", "auto"), args.optString("to", "zh-CN"),
                     Store(this),
-                    if (engine == "online") "online" else if (engine == "local") "local" else null))
+                    if (engine == "online") "online" else if (engine == "local") "local" else null,
+                    "api", parseContext(args)))
             }
             o
         }
