@@ -40,24 +40,52 @@ jobs:
           echo "d9838b4aaa82a75c4a17f5aca300eaca129aaab2a7cbf951bafbb500eb9c4334  vosk-model-en-us-0.22-lgraph.zip" | sha256sum -c -
           echo "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba  vosk-model-small-cn-0.22.zip" | sha256sum -c -
           echo "efa092d280153a77615e9e0c7d7283e93e600de3d19d3bec686c57ef19d52eac  vosk-model-small-ja-0.22.zip" | sha256sum -c -
+          unzip -q vosk-model-en-us-0.22-lgraph.zip
+          unzip -q vosk-model-small-cn-0.22.zip
+          unzip -q vosk-model-small-ja-0.22.zip
+          rm -f vosk-model-en-us-0.22-lgraph.zip vosk-model-small-cn-0.22.zip vosk-model-small-ja-0.22.zip
+          mv vosk-model-en-us-0.22-lgraph en
+          mv vosk-model-small-cn-0.22 cn
+          mv vosk-model-small-ja-0.22 ja
+          find . -maxdepth 2 | sort
+      - name: Download Gemma model
+        run: |
+          mkdir -p android/app/src/main/assets/gemma
+          curl -L --fail -o android/app/src/main/assets/gemma/gemma3-1b-it-int4.task https://huggingface.co/MiCkSoftware/Gemma3-1B-IT-LiteRT/resolve/main/gemma3-1b-it-int4.task
+          size=$(stat -c%s android/app/src/main/assets/gemma/gemma3-1b-it-int4.task)
+          echo "Gemma model size: $size bytes"
+          test "$size" -gt 419430400
+          sha256sum android/app/src/main/assets/gemma/gemma3-1b-it-int4.task
       - name: Build debug APK
         run: cd android && gradle :app:assembleDebug --stacktrace
       - name: Rename APK
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk junyuyue-v109-debug.apk
-          ls -lh junyuyue-v109-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk junyuyue-v110-debug.apk
+          ls -lh junyuyue-v110-debug.apk
+      - name: Verify APK signing certificate
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --print-certs junyuyue-v110-debug.apk | tee /tmp/apksigner-certs.txt
+          tr -d ': ' < /tmp/apksigner-certs.txt | grep -qi 821274d33f99e65d926f51b5b10c9287b5cfed3018af32680afada627684f683
+      - name: Generate APK sha256
+        run: |
+          sha256sum junyuyue-v110-debug.apk > junyuyue-v110-debug.apk.sha256
+          cat junyuyue-v110-debug.apk.sha256
       - name: Commit icon changes
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- ':!android/app/src/main/assets/asr-models' ':!android/app/src/main/assets/asr-models/**' ':!junyuyue-v109-debug.apk'
+          git add -A -- ':!android/app/src/main/assets/asr-models' ':!android/app/src/main/assets/asr-models/**' ':!android/app/src/main/assets/gemma' ':!android/app/src/main/assets/gemma/**' ':!junyuyue-v110-debug.apk' ':!junyuyue-v110-debug.apk.sha256'
           git diff --cached --quiet || (git commit -m "Apply icon pack" && git push)
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.9
-          name: Junyuyue v1.0.9
+          tag_name: v1.1.0
+          name: Junyuyue v1.1.0
           body: |
-            Junyuyue v1.0.9 debug APK
-          files: junyuyue-v109-debug.apk
+            Junyuyue v1.1.0 debug APK
+          files: |
+            junyuyue-v110-debug.apk
+            junyuyue-v110-debug.apk.sha256
