@@ -15,6 +15,12 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- 枚举系统所有语音识别服务逐个尝试（错误码12时换服务） -->
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.coloros.speechassist" />
+        <package android:name="com.oppo.speechassist" />
+        <package android:name="com.heytap.speechassist" />
     </queries>
 
     <application
