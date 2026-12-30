@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build-pc:
-    runs-on: windows-2022
+    runs-on: windows-latest
     defaults:
       run:
         working-directory: pc
@@ -35,18 +35,13 @@ jobs:
         with:
           node-version: "20"
 
-      - name: 安装依赖（Electron / electron-builder / tesseract.js / vosk）
-        run: npm install --no-audit --no-fund --ignore-scripts
+      - name: 安装依赖（Electron / electron-builder / tesseract.js / vosk-browser WASM，零原生编译）
+        run: npm install --no-audit --no-fund
         env:
           ELECTRON_MIRROR: ""
 
       - name: 源码自查（JS 语法 / JSON / 按钮与页面计数）
         run: node scripts/verify.js
-
-      - name: 按 Electron ABI 重编译原生模块（vosk 的 ffi-napi）
-        run: node patch-libffi.js; npx electron-builder install-app-deps
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: 打包 Windows x64 程序目录（dist/win-unpacked）
         run: npx electron-builder --win dir --x64 --publish never
