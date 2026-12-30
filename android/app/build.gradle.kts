@@ -12,8 +12,8 @@ android {
         applicationId = "com.han.junyuyue"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
     }
 
     signingConfigs {
@@ -66,4 +66,7 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // Gemma本地小模型推理（MediaPipe LLM Inference，模型文件用户下载/导入，不打包）
     implementation("com.google.mediapipe:tasks-genai:0.10.35")
+    // 自带离线语音识别（Vosk，Apache-2.0，Maven Central官方包；
+    // 模型文件用户在语音页下载/导入，不打包进APK）
+    implementation("com.alphacephei:vosk-android:0.3.75")
 }
