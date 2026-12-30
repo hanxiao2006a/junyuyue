@@ -1,0 +1,38 @@
+name: Unpack PC v1.0.8 source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack pc and build-pc.yml
+        run: |
+          set -eux
+          rm -rf /tmp/pcsrc && mkdir -p /tmp/pcsrc
+          unzip -o junyuyue-pc-v108-src.zip -d /tmp/pcsrc
+          find /tmp/pcsrc -maxdepth 5 -print | sort
+          PCDIR=$(find /tmp/pcsrc -type d -name pc | head -n 1)
+          test -n "$PCDIR"
+          rm -rf pc && mkdir pc && cp -a "$PCDIR"/. pc/
+          YML=$(find /tmp/pcsrc -type f -name build-pc.yml | head -n 1)
+          test -n "$YML"
+          cp "$YML" build-pc.yml
+          echo "---build-pc.yml---"
+          cat build-pc.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pc build-pc.yml
+          git commit -m "Unpack PC v1.0.8 source to pc/ [skip ci]" || echo "nothing to commit"
+          git push
+      - name: Try place workflow file
+        continue-on-error: true
+        run: |
+          set -x
+          mkdir -p .github/workflows
+          cp build-pc.yml .github/workflows/build-pc.yml
+          git add .github/workflows/build-pc.yml
+          git commit -m "Add PC build workflow [skip ci]"
+          git push
