@@ -354,7 +354,7 @@ class VoiceSubtitleService : Service() {
     private var lastError = 0
     private var lastRmsShowAt = 0L
 
-    // ---- 离线模型路线（v1.0.7 默认）：AudioRecord 采集 → Vosk 本机识别
+    // ---- 离线模型路线（v1.0.7 起默认，v1.0.8 加日文）：AudioRecord 采集 → Vosk 本机识别
     // → 断句出原文 → 现有翻译引擎 → 悬浮窗。不依赖系统识别服务，
     // OPPO 默认服务不支持英语报错误码12的问题在这条路线不存在。
     @Volatile private var voskRunning = false
@@ -379,18 +379,19 @@ class VoiceSubtitleService : Service() {
         // 不碰系统识别服务；没模型/其他语言才落回系统多路线兜底。
         val store0 = Store(this)
         val offlineLang = VoskModels.langFor(store0.fromLang)
-        if (store0.voiceEngine == "offline" && offlineLang != null &&
-            VoskModels.installedDir(this, offlineLang) != null) {
+        if (store0.modelMode == "local" && offlineLang != null &&
+            (VoskModels.installedDir(this, offlineLang) != null ||
+                VoskModels.hasBundled(this, offlineLang))) {
             OverlayService.update(
                 "君语悦语音字幕：离线模型加载中（${VoskModels.installedLabel(this, offlineLang)}），" +
                     "不依赖系统识别服务，声音外放调大…")
             startVosk(offlineLang)
             return START_NOT_STICKY
         }
-        if (store0.voiceEngine == "offline" && offlineLang != null) {
+        if (store0.modelMode == "local" && offlineLang != null) {
             OverlayService.update(
-                "君语悦语音字幕：还没下载离线语音模型，先用系统识别顶着。" +
-                    "回君语悦语音页点「下载英语精准」下一次，之后断网也能识别、不报错误码12。")
+                "君语悦语音字幕：本地模型还没就绪，先用线上识别顶着。" +
+                    "回君语悦语音页点对应语言下载按钮修复（英语/中文/日文），之后断网也能识别、不报错误码12。")
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             OverlayService.update("君语悦：这台手机没有语音识别服务，语音字幕用不了")
@@ -412,8 +413,9 @@ class VoiceSubtitleService : Service() {
         voskRunning = true
         voskThread = Thread {
             try {
-                val dir = VoskModels.installedDir(this, lang)
-                    ?: throw Exception("离线模型不见了，回语音页重新下载")
+                val dir = VoskModels.ensureInstalled(this, lang) { msg ->
+                    OverlayService.update("君语悦语音字幕：$msg")
+                } ?: throw Exception("离线模型不见了，回语音页重新下载")
                 val model = Model(dir.absolutePath)
                 voskModel = model
                 val rec = Recognizer(model, 16000f)

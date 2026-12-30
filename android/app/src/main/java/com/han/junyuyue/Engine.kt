@@ -113,6 +113,18 @@ class Store(ctx: Context) {
     var voiceEngine: String
         get() = prefs.getString("voiceEngine", "offline") ?: "offline"
         set(v) = prefs.edit().putString("voiceEngine", v).apply()
+    /**
+     * 模型选择（Han 拍板）：local=本地模型（默认，离线Vosk识别+本机离线翻译，
+     * 流畅断网可用）/ online=线上模型（系统/在线识别+在线翻译，本地不理想时切）。
+     * 切换即时生效、重启保留；与 voiceEngine 同步（local<->offline，online<->system）。
+     */
+    var modelMode: String
+        get() = prefs.getString("modelMode", "local") ?: "local"
+        set(v) {
+            prefs.edit().putString("modelMode", v)
+                .putString("voiceEngine", if (v == "online") "system" else "offline")
+                .apply()
+        }
 
     fun history(): MutableList<HistoryItem> {
         val raw = prefs.getString("history", "[]") ?: "[]"
@@ -289,12 +301,25 @@ object Translator {
     /** Blocking call; run on IO dispatcher.
      *  Selected engine first, then every other free engine, so a blocked
      *  or quota-exhausted online engine never leaves the user with nothing. */
-    fun translate(text: String, from: String, to: String, store: Store): String {
+    fun translate(text: String, from: String, to: String, store: Store): String =
+        translateMode(text, from, to, store, null)
+
+    /** modeOverride: API/MCP 调用时临时指定 local/online，不改用户设置。 */
+    fun translateMode(text: String, from: String, to: String, store: Store,
+                      modeOverride: String?): String {
         val t = text.trim()
         if (t.isEmpty()) return ""
-        if (store.engine == "llm") return llm(t, from, to, store)
-        if (store.engine == "gemma") return GemmaLocal.translate(store.appContext, t, from, to)
-        val order = listOf(store.engine, "mlkit", "google", "mymemory").distinct()
+        val mode = modeOverride ?: store.modelMode
+        // 本地模型（默认）：本机离线翻译优先，失败自动线上兜底不报错；
+        // 线上模型：在线翻译优先（大模型/Gemma按设置页引擎），失败本机兜底。
+        if (mode == "online" && store.engine == "llm")
+            return llm(t, from, to, store)
+        if (mode == "online" && store.engine == "gemma")
+            return GemmaLocal.translate(store.appContext, t, from, to)
+        val order = if (mode == "online")
+            listOf("google", "mymemory", "mlkit")
+        else
+            listOf("mlkit", "google", "mymemory")
         val errors = mutableListOf<String>()
         for (eng in order) {
             try {
