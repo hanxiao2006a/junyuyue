@@ -30,23 +30,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Download Vosk models
+        run: |
+          mkdir -p android/app/src/main/assets/asr-models
+          cd android/app/src/main/assets/asr-models
+          curl -L --fail -O https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip
+          curl -L --fail -O https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
+          curl -L --fail -O https://alphacephei.com/vosk/models/vosk-model-small-ja-0.22.zip
+          echo "d9838b4aaa82a75c4a17f5aca300eaca129aaab2a7cbf951bafbb500eb9c4334  vosk-model-en-us-0.22-lgraph.zip" | sha256sum -c -
+          echo "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba  vosk-model-small-cn-0.22.zip" | sha256sum -c -
+          echo "efa092d280153a77615e9e0c7d7283e93e600de3d19d3bec686c57ef19d52eac  vosk-model-small-ja-0.22.zip" | sha256sum -c -
       - name: Build debug APK
         run: cd android && gradle :app:assembleDebug --stacktrace
       - name: Rename APK
         run: |
-          ls -l android/app/build/outputs/apk/debug/
-          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/junyuyue-v107-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk junyuyue-v108-debug.apk
+          ls -lh junyuyue-v108-debug.apk
       - name: Commit icon changes
         run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add -A
-          git diff --cached --quiet || git commit -m "apply icon pack [skip ci]"
-          git push || true
-      - uses: softprops/action-gh-release@v2
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- ':!android/app/src/main/assets/asr-models' ':!android/app/src/main/assets/asr-models/**'
+          git diff --cached --quiet || (git commit -m "Apply icon pack" && git push)
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.7
-          name: 君语悦 v1.0.7
-          body: 君语悦 v1.0.7
-          fail_on_unmatched_files: true
-          files: android/app/build/outputs/apk/debug/junyuyue-v107-debug.apk
+          tag_name: v1.0.8
+          name: Junyuyue v1.0.8
+          body: |
+            Junyuyue v1.0.8 debug APK
+          files: junyuyue-v108-debug.apk
