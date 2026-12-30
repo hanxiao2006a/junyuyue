@@ -32,7 +32,6 @@ import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -317,7 +316,7 @@ class VoiceSubtitleService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
+    private var tts: TtsSpeaker? = null
     @Volatile private var active = false
     @Volatile private var listening = false
     private var lastFinal = ""
@@ -374,7 +373,7 @@ class VoiceSubtitleService : Service() {
         active = true
         VoiceBus.running = true
         startForegroundWithNotification()
-        tts = TextToSpeech(this) { }
+        tts = TtsSpeaker(this)
         // 离线模型路线优先（默认）：模型已下载且语言有模型就走本机识别，
         // 不碰系统识别服务；没模型/其他语言才落回系统多路线兜底。
         val store0 = Store(this)
@@ -989,8 +988,10 @@ class VoiceSubtitleService : Service() {
             store.addHistory(
                 HistoryItem(text, translated, from, store.toLang, System.currentTimeMillis()))
             if (store.voiceAutoSpeak) {
-                tts?.language = Langs.byCode(store.toLang).locale
-                tts?.speak(translated, TextToSpeech.QUEUE_FLUSH, null, "junyuyue-voice")
+                // v1.0.9：走TtsSpeaker，失败原因显示到悬浮窗，不再静默无声
+                tts?.speak(translated, store.toLang) { ok, msg ->
+                    if (!ok) OverlayService.update("朗读失败：$msg")
+                }
             }
         }
     }

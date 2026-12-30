@@ -260,43 +260,8 @@ object Translator {
         }
     }
 
-    private fun llm(text: String, from: String, to: String, store: Store): String {
-        if (store.apiKey.isBlank()) throw Exception("请先在设置里填大模型 API Key")
-        val base = store.apiBase.trimEnd('/')
-        val conn = URL("$base/chat/completions").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 60000
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer ${store.apiKey}")
-        val fromName = Langs.byCode(from).name
-        val toName = Langs.byCode(to).name
-        val body = JSONObject()
-            .put("model", store.apiModel)
-            .put(
-                "messages", JSONArray()
-                    .put(
-                        JSONObject().put("role", "system").put(
-                            "content",
-                            "你是专业翻译。把用户文本从${fromName}翻译成${toName}，只输出译文，不要解释，不要加引号。"
-                        )
-                    )
-                    .put(JSONObject().put("role", "user").put("content", text))
-            )
-            .put("temperature", 0.2)
-        try {
-            OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body.toString()) }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val resp = BufferedReader(InputStreamReader(stream, "UTF-8")).readText()
-            if (code !in 200..299) throw Exception("大模型错误 $code：${resp.take(160)}")
-            return JSONObject(resp).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").getString("content").trim()
-        } finally {
-            conn.disconnect()
-        }
-    }
+    private fun llm(text: String, from: String, to: String, store: Store): String =
+        LlmClient.translate(store, store.onlineProvider, text, from, to)
 
     /** Blocking call; run on IO dispatcher.
      *  Selected engine first, then every other free engine, so a blocked
@@ -317,7 +282,11 @@ object Translator {
         if (mode == "online" && store.engine == "gemma")
             return GemmaLocal.translate(store.appContext, t, from, to)
         val order = if (mode == "online")
-            listOf("google", "mymemory", "mlkit")
+            when (store.engine) {
+                "mymemory" -> listOf("mymemory", "google", "mlkit")
+                "mlkit" -> listOf("mlkit", "google", "mymemory")
+                else -> listOf("google", "mymemory", "mlkit")
+            }
         else
             listOf("mlkit", "google", "mymemory")
         val errors = mutableListOf<String>()
