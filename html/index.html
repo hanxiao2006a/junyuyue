@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>君语悦 HTML版 v1.0.8</title>
+<meta name="description" content="君语悦 HTML版：文本翻译、OCR识别、语音字幕、历史收藏、API/MCP接入说明">
+<style>
+:root{--c:#6558D3;--c2:#4a3fb0;--bg:#f4f5fb;--card:#fff;--tx:#1d2030;--mut:#6b7086;--line:#e3e5f2;--ok:#1e9e62;--err:#d93a2b;--warn:#b97a00}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--tx);padding-bottom:118px}
+header{position:sticky;top:0;z-index:30;background:linear-gradient(135deg,var(--c),var(--c2));color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+header .logo{width:44px;height:44px;flex:0 0 44px;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center}
+header h1{font-size:20px;margin:0;letter-spacing:2px}
+header .ver{font-size:12px;opacity:.9}
+header .sp{flex:1}
+header button{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer;min-height:40px}
+main{max-width:960px;margin:0 auto;padding:14px}
+.page{display:none}.page.on{display:block;animation:fade .18s}
+@keyframes fade{from{opacity:.3}to{opacity:1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(30,32,60,.05)}
+.card h2{margin:0 0 10px;font-size:18px}
+.card h3{margin:14px 0 8px;font-size:15px}
+p,li{line-height:1.65;font-size:14.5px}
+.mut{color:var(--mut);font-size:13px}
+.note{background:#fff8e6;border:1px solid #f0d48a;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.6;margin:10px 0}
+.okbox{background:#eafaf1;border:1px solid #9adbb8;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.6;margin:10px 0}
+.errbox{background:#fdecea;border:1px solid #f2b3ab;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.6;margin:10px 0;color:#8c2115;white-space:pre-wrap;word-break:break-word}
+.btn{background:var(--c);color:#fff;border:none;border-radius:12px;padding:12px 8px;font-size:15px;cursor:pointer;min-height:48px;width:100%;transition:transform .06s,filter .15s}
+.btn:active{transform:scale(.97)}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:#fff;color:var(--c);border:1.5px solid var(--c)}
+.btn.gray{background:#eef0f8;color:var(--tx)}
+.btn.danger{background:var(--err)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.grid{display:grid;gap:10px;margin:10px 0}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+.g2>.wide,.g3>.wide,.g4>.wide{grid-column:1/-1}
+textarea,input[type=text],input[type=url],input[type=password],select{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:16px;font-family:inherit;background:#fff;color:var(--tx)}
+textarea{min-height:110px;resize:vertical;line-height:1.6}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--c);border-color:var(--c)}
+.langrow{display:grid;grid-template-columns:1fr 52px 1fr;gap:8px;align-items:center;margin:10px 0}
+.langrow .swap{height:48px;border-radius:12px;border:1.5px solid var(--c);background:#fff;color:var(--c);font-size:20px;cursor:pointer}
+.result{background:#f7f8ff;border:1.5px dashed var(--c);border-radius:12px;padding:14px;min-height:76px;font-size:17px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1.5px solid var(--c);border-radius:12px;overflow:hidden;margin:10px 0}
+.seg button{padding:12px 6px;font-size:15px;border:none;background:#fff;color:var(--c);cursor:pointer;min-height:48px}
+.seg button.on{background:var(--c);color:#fff;font-weight:700}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
+.swatch{border:2px solid transparent;border-radius:12px;padding:10px 2px;color:#fff;font-size:13px;cursor:pointer;min-height:52px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.swatch.on{border-color:#222;box-shadow:0 0 0 2px #fff inset}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
+th,td{border:1px solid var(--line);padding:8px;text-align:left;line-height:1.5;vertical-align:top}
+th{background:#f0f1fa}
+.tblwrap{overflow-x:auto}
+code,kbd{background:#eef0f8;border-radius:6px;padding:1px 6px;font-size:13px;font-family:Consolas,monospace}
+pre{background:#171a2e;color:#d8dcff;border-radius:12px;padding:12px;overflow-x:auto;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.hist{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
+.hist .src{font-size:15px;line-height:1.6}
+.hist .dst{font-size:15px;line-height:1.6;color:var(--c2);margin-top:4px}
+.hist .meta{font-size:12px;color:var(--mut);margin-top:6px}
+#subtitle{background:#101222;color:#fff;border-radius:16px;padding:22px 16px;min-height:150px;text-align:center}
+#subSrc{font-size:17px;color:#aeb4d8;line-height:1.6;min-height:28px;word-break:break-word}
+#subDst{font-size:30px;font-weight:700;line-height:1.5;margin-top:8px;word-break:break-word}
+#subInterim{font-size:15px;color:#7f86b8;margin-top:8px;min-height:22px}
+nav#bottomNav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 12px rgba(0,0,0,.08)}
+nav#bottomNav button{border:none;background:none;padding:8px 0 7px;font-size:12px;color:var(--mut);cursor:pointer;min-height:56px;line-height:1.35}
+nav#bottomNav button .ic{display:block;font-size:20px;line-height:1.2}
+nav#bottomNav button.on{color:var(--c);font-weight:700;background:#f2f1fd}
+#scrollBtns{position:fixed;right:12px;bottom:132px;z-index:39;display:flex;flex-direction:column;gap:8px}
+#scrollBtns button{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--c);background:#fff;color:var(--c);font-size:18px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.modal{position:fixed;inset:0;z-index:60;background:rgba(15,16,35,.55);display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:720px;max-height:88vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px}
+.sheet h2{margin:0 0 6px;font-size:18px}
+#toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);z-index:80;background:#22253f;color:#fff;padding:11px 18px;border-radius:24px;font-size:14px;display:none;max-width:92vw;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+#ocrImg{max-width:100%;border-radius:12px;border:1px solid var(--line);display:none;margin:10px 0}
+#qrVideo{width:100%;border-radius:12px;background:#000;display:none}
+.switchrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.switchrow .lab{flex:1;font-size:15px;line-height:1.5}
+.switchrow input[type=checkbox]{width:26px;height:26px;accent-color:var(--c)}
+input[type=range]{width:100%;accent-color:var(--c);height:36px}
+.hero{background:linear-gradient(135deg,var(--c),var(--c2));color:#fff;border-radius:18px;padding:20px 16px;margin-bottom:14px}
+.hero h2{margin:0 0 6px;font-size:22px;letter-spacing:1px}
+.hero p{margin:0;opacity:.94}
+.feat{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:14px 6px;cursor:pointer;font-size:14.5px;min-height:86px;color:var(--tx);line-height:1.45}
+.feat .ic{display:block;font-size:26px;margin-bottom:5px}
+.feat:active{border-color:var(--c)}
+@media(min-width:700px){.g4{grid-template-columns:repeat(4,1fr)}.swatches{grid-template-columns:repeat(6,1fr)}#subDst{font-size:36px}}
+@media(max-width:430px){.g4{grid-template-columns:1fr 1fr}nav#bottomNav button{font-size:11px}header h1{font-size:18px}}
+/* 二折叠展开 / 三折叠比例适配 */
+@media(min-width:600px) and (max-width:900px){main{max-width:860px}.grid.g2{grid-template-columns:1fr 1fr}}
+@media(min-width:901px) and (max-width:1400px){main{max-width:1080px}}
+@media(min-aspect-ratio:1/1) and (max-height:600px){#subtitle{min-height:110px}#subDst{font-size:24px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="#1E88E5"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0" stroke="#6558D3" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M12 17.5V21M8.5 21h7" stroke="#6558D3" stroke-width="2" stroke-linecap="round"/></svg></div>
+  <div><h1>君语悦</h1><div class="ver">HTML版 v1.0.8 · 与安卓版对齐</div></div>
+  <div class="sp"></div>
+  <button id="btnShareTop" type="button">一键分享</button>
+  <button id="btnQrTop" type="button">扫二维码</button>
+</header>
+<main>
+
+<!-- 首页 -->
+<section class="page on" id="page-home">
+  <div class="hero"><h2>框住文字，听懂声音</h2>
+  <p>君语悦是 LunaTranslator 思路的移动翻译软件：文本翻译、图片 OCR 识别、语音字幕、历史收藏。HTML 版在浏览器里直接用，不用安装。</p></div>
+  <div class="grid g4">
+    <button class="feat" data-go="text" type="button"><span class="ic">🌐</span>文本翻译</button>
+    <button class="feat" data-go="ocr" type="button"><span class="ic">🔍</span>OCR识别</button>
+    <button class="feat" data-go="voice" type="button"><span class="ic">🎙️</span>语音字幕</button>
+    <button class="feat" data-go="history" type="button"><span class="ic">⭐</span>历史收藏</button>
+    <button class="feat" data-go="api" type="button"><span class="ic">🔌</span>API / MCP 接入</button>
+    <button class="feat" id="featQr" type="button"><span class="ic">📷</span>扫二维码</button>
+    <button class="feat" data-go="settings" type="button"><span class="ic">⚙️</span>设置</button>
+    <button class="feat" data-go="help" type="button"><span class="ic">❓</span>帮助</button>
+  </div>
+  <div class="card"><h2>三步上手</h2>
+    <ol>
+      <li>文本翻译：粘贴外文 → 点「翻译」→ 可朗读 / 收藏 / 复制。</li>
+      <li>OCR：上传截图或拍照 → 点「开始识别」→ 识别出文字后一键翻译。</li>
+      <li>语音字幕：点「开始听声」→ 对着麦克风说话或让视频外放 → 原文和译文逐句出现。</li>
+    </ol>
+    <div class="note">先说清：HTML 版跑在浏览器里，<b>做不到</b>安卓版的「悬浮字幕窗盖在其他 App 上」和「离线三模型（英语/中文/日文语音模型内置）」，浏览器不允许网页盖住别的 App、也装不下几百 MB 模型。这两样请用安卓版；其余功能本页都能真用。</div>
+  </div>
+  <div class="card"><h2>各版本能做什么（诚实对照）</h2>
+    <div class="tblwrap"><table>
+      <tr><th>功能</th><th>HTML版（本页）</th><th>安卓版 v1.0.8</th></tr>
+      <tr><td>文本翻译</td><td>✅ 在线免费引擎 + 本地小词典</td><td>✅ 本机离线 + 在线</td></tr>
+      <tr><td>OCR 识别</td><td>✅ 上传图片/拍照识别（引擎联网加载）</td><td>✅ 框选屏幕实时识别</td></tr>
+      <tr><td>语音字幕</td><td>✅ 浏览器语音识别（Chrome/Edge）</td><td>✅ 离线三模型，断网可用</td></tr>
+      <tr><td>悬浮窗盖其他 App</td><td>❌ 浏览器不允许</td><td>✅</td></tr>
+      <tr><td>离线语音模型</td><td>❌ 体积太大装不进网页</td><td>✅ 英语/中文/日文内置</td></tr>
+      <tr><td>API / MCP 服务</td><td>说明页 + 可测试调用安卓/PC 地址</td><td>✅ 端口 18765 对外提供</td></tr>
+      <tr><td>历史收藏 / Anki 导出</td><td>✅ 存浏览器本地</td><td>✅ 存手机本地</td></tr>
+    </table></div>
+  </div>
+  <div class="card"><h2>联系作者</h2>
+    <p>QQ：<b>710013903</b>（点下面按钮复制）</p>
+    <div class="grid g2">
+      <button class="btn" id="btnContact" type="button">联系作者 QQ 710013903</button>
+      <button class="btn ghost" id="btnShareHome" type="button">一键分享君语悦</button>
+    </div>
+    <p class="mut">小彩蛋：联系作者按钮有隐藏的开发者文档（懂的都懂）。</p>
+  </div>
+</section>
+
+<!-- 文本翻译 -->
+<section class="page" id="page-text">
+  <div class="card"><h2>🌐 文本翻译</h2>
+    <div class="seg" role="group" aria-label="翻译方式">
+      <button id="modeLocal" type="button">本地模型（默认）</button>
+      <button id="modeOnline" type="button">线上模型</button>
+    </div>
+    <div class="note" id="modeNote"></div>
+    <div class="langrow">
+      <select id="fromLang" aria-label="从哪种语言"></select>
+      <button class="swap" id="btnSwap" type="button" title="交换语言">⇄</button>
+      <select id="toLang" aria-label="译成哪种语言"></select>
+    </div>
+    <textarea id="srcText" placeholder="在这里粘贴或输入要翻译的文字，例如：Hello, how are you? / こんにちは"></textarea>
+    <div class="mut" id="charCount">0 字</div>
+    <div class="grid g3">
+      <button class="btn" id="btnTranslate" type="button">翻译</button>
+      <button class="btn ghost" id="btnPaste" type="button">粘贴</button>
+      <button class="btn gray" id="btnClear" type="button">清空</button>
+    </div>
+    <h3>译文</h3>
+    <div class="result" id="dstText">译文会出现在这里</div>
+    <div id="transMsg"></div>
+    <div class="grid g4">
+      <button class="btn ghost" id="btnSpeakDst" type="button">🔊 朗读译文</button>
+      <button class="btn ghost" id="btnSpeakSrc" type="button">🔊 朗读原文</button>
+      <button class="btn ghost" id="btnCopyDst" type="button">复制译文</button>
+      <button class="btn ghost" id="btnFav" type="button">⭐ 收藏</button>
+    </div>
+    <div class="grid g2">
+      <button class="btn gray" id="btnShareResult" type="button">分享这条翻译</button>
+      <button class="btn gray" data-go="history" type="button">去历史收藏</button>
+    </div>
+    <p class="mut">线上引擎说明：依次尝试 MyMemory 免费接口、Google 免费接口。MyMemory 匿名额度约每天 1000 词（同一网络 IP 共享，挂 VPN 时额度更容易被别人用完）；Google 免费接口无公开额度保证，可能被限流。失败时页面会写明具体原因，不会假装翻译成功。线上翻译会把文本发往对应引擎服务器，介意隐私请用本地或安卓版离线。</p>
+  </div>
+</section>
+
+<!-- OCR -->
+<section class="page" id="page-ocr">
+  <div class="card"><h2>🔍 OCR 图片识别</h2>
+    <p>上传游戏截图、拍照，或把图片粘贴进来，识别出文字后可一键翻译。</p>
+    <div class="note">识别引擎（Tesseract.js）第一次使用时从网上加载（约几 MB，含语言包），<b>需要联网</b>；加载后本次打开期间可反复识别。安卓版是框选屏幕实时识别，HTML 版只能识别你给的图片——浏览器拿不到其他 App 的画面。</div>
+    <div class="langrow">
+      <select id="ocrLang" aria-label="图片文字语言"></select>
+      <button class="swap" id="btnOcrToText" type="button" title="把识别结果送到文本翻译">→</button>
+      <select id="ocrToLang" aria-label="译成哪种语言"></select>
+    </div>
+    <input type="file" id="ocrFile" accept="image/*" style="display:none">
+    <input type="file" id="ocrCam" accept="image/*" capture="environment" style="display:none">
+    <div class="grid g3">
+      <button class="btn" id="btnOcrUpload" type="button">上传图片</button>
+      <button class="btn ghost" id="btnOcrCam" type="button">拍照识别</button>
+      <button class="btn gray" id="btnOcrPaste" type="button">粘贴图片</button>
+    </div>
+    <img id="ocrImg" alt="待识别图片预览">
+    <div class="grid g2">
+      <button class="btn" id="btnOcrRun" type="button" disabled>开始识别</button>
+      <button class="btn gray" id="btnOcrClear" type="button">清除图片</button>
+    </div>
+    <div id="ocrMsg"></div>
+    <h3>识别结果</h3>
+    <textarea id="ocrResult" placeholder="识别出的文字会出现在这里，可以改错字再翻译"></textarea>
+    <div class="grid g3">
+      <button class="btn" id="btnOcrTranslate" type="button">翻译识别结果</button>
+      <button class="btn ghost" id="btnOcrCopy" type="button">复制文字</button>
+      <button class="btn ghost" id="btnOcrFav" type="button">⭐ 收藏</button>
+    </div>
+    <h3>译文</h3>
+    <div class="result" id="ocrDst">译文会出现在这里</div>
+    <p class="mut">识别不准时：把图片裁到纯文字区域、避开头像和花纹；描边字、半透明对话框最容易识别错。</p>
+  </div>
+</section>
+
+<!-- 语音字幕 -->
+<section class="page" id="page-voice">
+  <div class="card"><h2>🎙️ 语音字幕</h2>
+    <p>没字幕只有外语声音时用：浏览器听声识别，逐句翻译成大字幕。</p>
+    <div class="note">使用条件（如实说明）：① 需 <b>Chrome / Edge</b> 浏览器（Safari、微信内置浏览器多半不支持语音识别）；② 需 <b>https</b> 打开本页并允许<b>麦克风权限</b>；③ 看视频要<b>声音外放</b>——戴耳机时麦克风听不到；④ 识别走浏览器厂商的在线服务，需联网。安卓版有离线三模型（英语/中文/日文）断网可用，HTML 版没有。</div>
+    <div class="langrow">
+      <select id="voiceLang" aria-label="说话语言"></select>
+      <button class="swap" id="btnVoiceSwap" type="button" title="交换语言">⇄</button>
+      <select id="voiceToLang" aria-label="译成哪种语言"></select>
+    </div>
+    <div id="subtitle">
+      <div id="subSrc">原文会出现在这里</div>
+      <div id="subDst">译文字幕</div>
+      <div id="subInterim"></div>
+    </div>
+    <div class="grid g2">
+      <button class="btn" id="btnVoiceStart" type="button">▶ 开始听声</button>
+      <button class="btn danger" id="btnVoiceStop" type="button" disabled>■ 停止</button>
+    </div>
+    <div id="voiceMsg"></div>
+    <div class="switchrow"><div class="lab">自动翻译每一句（关掉只显示原文）</div><input type="checkbox" id="voiceAutoTrans" checked></div>
+    <div class="switchrow"><div class="lab">字幕自动存入历史收藏</div><input type="checkbox" id="voiceSaveHist"></div>
+    <h3>字幕字号</h3>
+    <input type="range" id="subSize" min="20" max="52" value="30">
+    <h3>本轮字幕记录</h3>
+    <div id="voiceLog"><p class="mut">还没有字幕。点「开始听声」后，每句原文+译文会记在这里。</p></div>
+    <div class="grid g2">
+      <button class="btn ghost" id="btnVoiceCopy" type="button">复制全部字幕</button>
+      <button class="btn gray" id="btnVoiceClear" type="button">清空记录</button>
+    </div>
+  </div>
+</section>
+
+<!-- 历史收藏 -->
+<section class="page" id="page-history">
+  <div class="card"><h2>⭐ 历史收藏</h2>
+    <p class="mut">只存在这台设备的浏览器本地（localStorage），不上云；清浏览器数据会一起清掉，重要句子请导出 Anki 备份。</p>
+    <input type="text" id="histSearch" placeholder="搜索原文或译文…">
+    <div class="grid g4">
+      <button class="btn" id="btnExportAnki" type="button">导出Anki</button>
+      <button class="btn ghost" id="btnExportTxt" type="button">导出TXT</button>
+      <button class="btn ghost" id="btnHistFavOnly" type="button">只看收藏</button>
+      <button class="btn danger" id="btnHistClear" type="button">清空全部</button>
+    </div>
+    <div id="histMsg"></div>
+    <div id="histList"></div>
+  </div>
+</section>
+
+<!-- 设置 -->
+<section class="page" id="page-settings">
+  <div class="card"><h2>⚙️ 设置</h2>
+    <h3>翻译方式（与安卓版同名）</h3>
+    <div class="seg">
+      <button id="setModeLocal" type="button">本地模型（默认）</button>
+      <button id="setModeOnline" type="button">线上模型</button>
+    </div>
+    <p class="mut">HTML 版的「本地」指浏览器内处理：内置小词典即时查常用词，不联网、不占额度，但词量有限；整句翻译请切「线上」。安卓/PC 版的本地是真离线模型（翻译模型 + 英语/中文/日文语音模型），断网可用。</p>
+    <h3>按钮颜色（12 种，点一种全站按钮变色）</h3>
+    <div class="swatches" id="colorGrid"></div>
+    <h3>点击音效（12 种，点一种立即试听）</h3>
+    <div class="grid g4" id="soundGrid"></div>
+    <div class="switchrow"><div class="lab">按钮点击音效开关</div><input type="checkbox" id="soundOn" checked></div>
+    <div class="switchrow"><div class="lab">翻译成功后自动朗读译文</div><input type="checkbox" id="autoSpeak"></div>
+    <h3>默认语言</h3>
+    <div class="langrow">
+      <select id="setFromLang" aria-label="默认从"></select>
+      <button class="swap" id="btnSetSwap" type="button" title="交换">⇄</button>
+      <select id="setToLang" aria-label="默认译成"></select>
+    </div>
+    <div class="grid g2">
+      <button class="btn" data-go="api" type="button">🔌 API / MCP 接入说明</button>
+      <button class="btn ghost" id="btnQrSet" type="button">📷 扫二维码</button>
+    </div>
+    <h3>数据</h3>
+    <div class="grid g2">
+      <button class="btn gray" id="btnResetSettings" type="button">恢复默认设置</button>
+      <button class="btn gray" data-go="history" type="button">管理历史收藏</button>
+    </div>
+    <p class="mut">设置保存在浏览器本地，下次打开自动恢复。手机打开本页不会弹强制设置窗，直接就能用。</p>
+  </div>
+</section>
+
+<!-- API / MCP 子页 -->
+<section class="page" id="page-api">
+  <div class="card"><h2>🔌 API / MCP 接入说明</h2>
+    <p>安卓/PC 版君语悦可对外提供接口，给别的软件或 Agent 调用。本页是说明 + 测试工具：填上安卓/PC 的地址和 Token，就能在这里真调用测试。</p>
+    <div class="note">开关在安卓/PC 版「设置 → API 与 MCP」，默认关。打开后局域网地址 <code>http://设备局域网IP:18765</code>，调用方要和设备同一 WiFi。全部接口带 Token：请求头 <code>Authorization: Bearer &lt;Token&gt;</code>（或 <code>X-API-Key</code>）。限流每 IP 每分钟 120 次，请求体上限 10MB。Token 别发给外人，泄露就在设置里重置。</div>
+    <div class="note">注意：本页若以 https 打开（如 GitHub Pages），浏览器会拦截 https 页面调用 http 局域网地址（混合内容拦截），测试可能直接失败——这不是君语悦的错。解决办法：把本页下载到本地用 http/文件方式打开再测，或直接用下面的 curl 命令测。</div>
+    <h3>真调用测试</h3>
+    <label class="mut">设备地址（例 http://192.168.1.50:18765）</label>
+    <input type="url" id="apiAddr" placeholder="http://192.168.1.50:18765">
+    <label class="mut">Token（在安卓/PC 设置页查看）</label>
+    <input type="password" id="apiToken" placeholder="粘贴 Token">
+    <div class="grid g3">
+      <button class="btn" id="btnApiHealth" type="button">测试 /health</button>
+      <button class="btn ghost" id="btnApiModels" type="button">测试 /models</button>
+      <button class="btn ghost" id="btnApiAsr" type="button">测试 /asr/status</button>
+    </div>
+    <label class="mut">测试翻译文本</label>
+    <input type="text" id="apiTestText" value="hello, nice to meet you">
+    <div class="grid g2">
+      <button class="btn" id="btnApiTranslate" type="button">测试 POST /translate</button>
+      <button class="btn gray" data-go="settings" type="button">返回设置</button>
+    </div>
+    <div id="apiMsg"></div>
+    <pre id="apiOut">调用结果会出现在这里</pre>
+    <h3>REST 接口一览</h3>
+    <div class="tblwrap"><table>
+      <tr><th>接口</th><th>说明</th></tr>
+      <tr><td><code>GET /health</code></td><td>健康检查：版本、端口、当前模型模式</td></tr>
+      <tr><td><code>POST /translate</code></td><td>翻译。参数 text（必填）、from（默认 auto）、to（默认 zh-CN）、engine（local/online，可空跟随 App 设置）</td></tr>
+      <tr><td><code>POST /ocr</code></td><td>图片识别。参数 image_base64（必填）、translate、from、to、engine</td></tr>
+      <tr><td><code>GET /asr/status</code></td><td>英语/中文/日文语音模型安装状态</td></tr>
+      <tr><td><code>GET /models</code></td><td>模型清单（英语精准/英语轻量/中文/日文）</td></tr>
+      <tr><td><code>POST /mcp</code></td><td>MCP（Streamable HTTP，JSON-RPC 2.0，协议 2025-03-26）</td></tr>
+    </table></div>
+    <h3>MCP 工具（4 个）</h3>
+    <p><code>translate_text</code>（text/from/to/engine）、<code>ocr_image</code>（image_base64/translate/from/to/engine）、<code>list_models</code>、<code>health</code>。支持 initialize、ping、tools/list、tools/call。</p>
+    <h3>示例代码（一键复制）</h3>
+    <pre id="curlExample">curl -X POST http://192.168.1.50:18765/translate -H "Authorization: Bearer 你的Token" -H "Content-Type: application/json" -d '{"text":"hello","from":"en","to":"zh-CN","engine":"local"}'</pre>
+    <div class="grid g2">
+      <button class="btn ghost" id="btnCopyCurl" type="button">复制 curl 示例</button>
+      <button class="btn ghost" id="btnCopyMcp" type="button">复制 MCP 配置</button>
+    </div>
+    <pre id="mcpExample">{"mcpServers":{"junyuyue":{"url":"http://192.168.1.50:18765/mcp","headers":{"Authorization":"Bearer 你的Token"}}}}</pre>
+    <p class="mut">把示例里的 IP 和 Token 换成设置页显示的真实值。手机 IP 变了地址就变（换 WiFi/重启路由），以设置页显示为准。</p>
+  </div>
+</section>
+
+<!-- 帮助 -->
+<section class="page" id="page-help">
+  <div class="card"><h2>❓ 帮助</h2>
+    <h3>最简单的用法：三步</h3>
+    <ol>
+      <li>选引擎：本地小词典免网查常用词；整句翻译切「线上模型」。</li>
+      <li>文本页粘贴翻译，或 OCR 页上传截图识别，或语音页听声出字幕。</li>
+      <li>好句子点 ⭐ 收藏；在历史收藏导出 Anki（TSV）导入 Anki 背单词。</li>
+    </ol>
+    <h3>快捷键（真生效）</h3>
+    <div class="tblwrap"><table>
+      <tr><th>快捷键</th><th>作用</th></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> / <kbd>Alt</kbd>+<kbd>T</kbd></td><td>翻译（文本页）</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>L</kbd></td><td>清空输入</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> ~ <kbd>Alt</kbd>+<kbd>7</kbd></td><td>切换 7 个页面（首页/文本/OCR/语音/历史/设置/帮助）</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td>收藏当前翻译</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>C</kbd></td><td>复制译文</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>↓</kbd></td><td>上滑 / 下滑一屏</td></tr>
+    </table></div>
+    <p class="mut">说明：Ctrl+T（新建标签）、Ctrl+L（地址栏）被浏览器系统占用，网页拦不住，所以翻译/清空改用 Alt+T / Alt+L 和 Ctrl+Enter，效果一样。</p>
+    <h3>常见问题</h3>
+    <p><b>翻译要钱吗？</b>君语悦本体免费。本地小词典免费免网；线上走免费接口（MyMemory 匿名约 1000 词/天/IP，Google 免费接口可能限流），文本会发往引擎服务器。</p>
+    <p><b>OCR 识别错字？</b>把图片裁到纯文字区、避开头像花纹；描边字、半透明对话框最容易错。识别引擎首次需联网加载。</p>
+    <p><b>语音字幕没反应？</b>确认 Chrome/Edge + https + 已允许麦克风 + 声音外放（戴耳机听不到）。页面会显示具体错误原因。</p>
+    <p><b>Anki 怎么导入？</b>历史收藏点「导出Anki」得 TSV 文件，Anki 里选导入，字段依次 原文/译文/语言/来源/时间。</p>
+    <p><b>历史记录存在哪？</b>只存浏览器本地，不上云；清空在历史页（会二次确认）。</p>
+    <p><b>悬浮窗 / 离线模型在哪？</b>在安卓版。浏览器不允许网页盖住其他 App，也装不下几百 MB 离线模型，HTML 版如实没有这两样。</p>
+    <h3>v1.0.8 更新说明（HTML版与安卓版对齐）</h3>
+    <ol>
+      <li>新增 HTML 版：单文件网页，7 页（首页/文本翻译/OCR/语音字幕/历史收藏/设置/帮助），GitHub Pages 直接打开。</li>
+      <li>文本翻译：本地/线上切换（默认本地）；线上依次尝试 MyMemory、Google 免费接口，失败报具体原因。</li>
+      <li>OCR：上传/拍照/粘贴图片，Tesseract.js 浏览器端识别后一键翻译。</li>
+      <li>语音字幕：浏览器语音识别，中间结果+整句翻译+大字幕，字号可调。</li>
+      <li>历史收藏：本地存储、搜索、只看收藏、Anki TSV 导出。</li>
+      <li>12 种按钮颜色、12 种点击音效（WebAudio 合成）真切换真试听，与安卓版同名同色。</li>
+      <li>14 种语言：自动检测+中文/英语/日语/韩语/法语/德语/西班牙语/俄语/意大利语/葡萄牙语/阿拉伯语/泰语/越南语。</li>
+      <li>API/MCP 接入说明页：填安卓/PC 地址+Token 真调用 /health、/models、/asr/status、/translate 测试，示例一键复制。</li>
+      <li>一键分享 13 平台、扫二维码（摄像头+手动粘贴兜底）、底部上滑/下滑、折叠屏比例适配、快捷键。</li>
+      <li>安卓版 v1.0.8 同步内容：英语/中文/日文离线语音三模型内置 APK、本地/线上选择、API+MCP 端口 18765 Token 鉴权。</li>
+    </ol>
+    <div class="grid g2">
+      <button class="btn" id="btnContact2" type="button">联系作者 QQ 710013903</button>
+      <button class="btn ghost" id="btnShareHelp" type="button">一键分享</button>
+    </div>
+    <p class="mut">君语悦 HTML版 v1.0.8 · 作者 QQ 710013903</p>
+  </div>
+</section>
+</main>
+
+<div id="scrollBtns">
+  <button id="btnScrollUp" type="button" title="上滑一屏">↑</button>
+  <button id="btnScrollDown" type="button" title="下滑一屏">↓</button>
+</div>
+
+<nav id="bottomNav">
+  <button data-go="home" class="on" type="button"><span class="ic">🏠</span>首页</button>
+  <button data-go="text" type="button"><span class="ic">🌐</span>文本翻译</button>
+  <button data-go="ocr" type="button"><span class="ic">🔍</span>OCR</button>
+  <button data-go="voice" type="button"><span class="ic">🎙️</span>语音字幕</button>
+  <button data-go="history" type="button"><span class="ic">⭐</span>历史收藏</button>
+  <button data-go="settings" type="button"><span class="ic">⚙️</span>设置</button>
+  <button data-go="help" type="button"><span class="ic">❓</span>帮助</button>
+</nav>
+
+<!-- 分享面板 -->
+<div class="modal" id="shareModal"><div class="sheet">
+  <h2>一键分享</h2>
+  <p class="mut">诚实说明：这些平台没有给个人网页的直接发布接口。点平台按钮 = 自动复制分享文本 + 打开该平台，你粘贴发布即可。系统分享（手机）可直接调起 App。</p>
+  <textarea id="shareText" style="min-height:80px"></textarea>
+  <div class="grid g3" id="shareGrid"></div>
+  <div class="grid g2">
+    <button class="btn" id="btnSysShare" type="button">系统分享</button>
+    <button class="btn gray" data-close="shareModal" type="button">关闭</button>
+  </div>
+</div></div>
+
+<!-- 扫码面板 -->
+<div class="modal" id="qrModal"><div class="sheet">
+  <h2>扫二维码</h2>
+  <p class="mut">用摄像头对准二维码；摄像头需 https + 授权。识别不了就手动粘贴二维码内容。</p>
+  <video id="qrVideo" playsinline muted></video>
+  <div id="qrMsg"></div>
+  <div class="grid g2">
+    <button class="btn" id="btnQrStart" type="button">打开摄像头扫码</button>
+    <button class="btn gray" id="btnQrStop" type="button">停止摄像头</button>
+  </div>
+  <h3>手动粘贴</h3>
+  <input type="text" id="qrManual" placeholder="粘贴二维码里的链接或文字">
+  <div class="grid g3">
+    <button class="btn ghost" id="btnQrOpen" type="button">打开链接</button>
+    <button class="btn ghost" id="btnQrCopy" type="button">复制内容</button>
+    <button class="btn gray" data-close="qrModal" type="button">关闭</button>
+  </div>
+</div></div>
+
+<!-- 开发者文档 -->
+<div class="modal" id="devModal"><div class="sheet">
+  <h2>开发者文档（隐藏入口）</h2>
+  <div id="devBody"></div>
+  <div class="grid g4">
+    <button class="btn ghost" id="btnDevTxt" type="button">导出TXT</button>
+    <button class="btn ghost" id="btnDevMd" type="button">导出MD</button>
+    <button class="btn ghost" id="btnDevHtml" type="button">导出HTML</button>
+    <button class="btn ghost" id="btnDevShare" type="button">一键分享</button>
+  </div>
+  <div class="grid g2"><button class="btn gray wide" data-close="devModal" type="button">关闭</button></div>
+</div></div>
+
+<div id="toast"></div>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var LANGS=[["auto","自动检测"],["zh-CN","中文"],["en","英语"],["ja","日语"],["ko","韩语"],["fr","法语"],["de","德语"],["es","西班牙语"],["ru","俄语"],["it","意大利语"],["pt","葡萄牙语"],["ar","阿拉伯语"],["th","泰语"],["vi","越南语"]];
+var LANGNAME={};LANGS.forEach(function(l){LANGNAME[l[0]]=l[1]});
+var COLORS=[["蓝紫","#6558D3"],["天蓝","#1E88E5"],["青绿","#00A896"],["翠绿","#2EAB66"],["金黄","#F2A900"],["橙色","#F06423"],["中国红","#D93A2B"],["玫红","#E91E63"],["粉色","#FF7BAC"],["紫色","#8E44AD"],["深蓝","#283593"],["墨灰","#455A64"]];
+var SOUNDS=["清脆","金币","木鱼","水滴","铃铛","鼓点","电音","气泡","叮咚","风铃","按键","成功"];
+var SHARE_PLATFORMS=[["微信","https://mp.weixin.qq.com/"],["QQ","https://im.qq.com/"],["今日头条","https://www.toutiao.com/"],["抖音","https://www.douyin.com/"],["快手","https://www.kuaishou.com/"],["视频号","https://channels.weixin.qq.com/"],["小红书","https://www.xiaohongshu.com/"],["百度网盘","https://pan.baidu.com/"],["微云","https://www.weiyun.com/"],["阿里云盘","https://www.alipan.com/"],["夸克网盘","https://pan.quark.cn/"],["迅雷网盘","https://pan.xunlei.com/"],["115网盘","https://115.com/"]];
+var DEF={color:"#6558D3",sound:"清脆",soundOn:true,mode:"local",autoSpeak:false,from:"auto",to:"zh-CN",subSize:30,apiAddr:""};
+var S=Object.assign({},DEF);
+try{var saved=JSON.parse(localStorage.getItem("jyy_settings")||"{}");Object.assign(S,saved)}catch(e){}
+function saveSettings(){try{localStorage.setItem("jyy_settings",JSON.stringify(S))}catch(e){}}
+var toastTimer=null;
+function toast(msg){var t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.style.display="none"},2600)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function copyText(txt,okMsg){
+  function done(){toast(okMsg||"已复制")}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,function(){fallback()})}else fallback();
+  function fallback(){var ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done()}catch(e){toast("复制失败，请长按手动复制")}document.body.removeChild(ta)}
+}
+function download(name,content,type){var blob=new Blob([content],{type:type||"text/plain;charset=utf-8"});var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},400)}
+/* ---------- 音效 WebAudio 合成 ---------- */
+var AC=null;
+function ac(){if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;AC=new C()}if(AC.state==="suspended")AC.resume();return AC}
+function tone(freq,dur,type,vol,when,slideTo){var ctx=ac();if(!ctx)return;var t=ctx.currentTime+(when||0);var o=ctx.createOscillator(),g=ctx.createGain();o.type=type||"sine";o.frequency.setValueAtTime(freq,t);if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);g.gain.setValueAtTime(vol||0.18,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+dur+0.02)}
+function noiseBurst(dur,vol,when){var ctx=ac();if(!ctx)return;var t=ctx.currentTime+(when||0);var len=Math.floor(ctx.sampleRate*dur);var buf=ctx.createBuffer(1,len,ctx.sampleRate);var d=buf.getChannelData(0);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);var src=ctx.createBufferSource();src.buffer=buf;var g=ctx.createGain();g.gain.value=vol||0.12;var f=ctx.createBiquadFilter();f.type="bandpass";f.frequency.value=1800;src.connect(f);f.connect(g);g.connect(ctx.destination);src.start(t)}
+function playSound(name){
+  switch(name){
+    case "清脆":tone(1568,0.12,"sine",0.2);break;
+    case "金币":tone(988,0.09,"square",0.08);tone(1319,0.22,"square",0.08,0.08);break;
+    case "木鱼":tone(420,0.09,"sine",0.3,0,180);noiseBurst(0.03,0.05);break;
+    case "水滴":tone(900,0.18,"sine",0.22,0,300);break;
+    case "铃铛":tone(2093,0.5,"sine",0.14);tone(2637,0.4,"sine",0.07);break;
+    case "鼓点":tone(150,0.16,"sine",0.4,0,55);noiseBurst(0.05,0.1);break;
+    case "电音":tone(440,0.14,"sawtooth",0.07,0,1320);break;
+    case "气泡":tone(500,0.12,"sine",0.2,0,1100);break;
+    case "叮咚":tone(1047,0.18,"sine",0.18);tone(784,0.3,"sine",0.18,0.16);break;
+    case "风铃":[1568,2093,2637,3136].forEach(function(f,i){tone(f,0.45,"sine",0.08,i*0.07)});break;
+    case "按键":noiseBurst(0.035,0.16);tone(220,0.04,"square",0.05);break;
+    case "成功":[523,659,784,1047].forEach(function(f,i){tone(f,0.22,"triangle",0.16,i*0.09)});break;
+    default:tone(1200,0.1,"sine",0.15);
+  }
+}
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(b&&S.soundOn)playSound(S.sound)});
+/* ---------- 颜色 ---------- */
+function shade(hex,f){var n=parseInt(hex.slice(1),16);var r=Math.min(255,Math.max(0,Math.round(((n>>16)&255)*f))),g=Math.min(255,Math.max(0,Math.round(((n>>8)&255)*f))),b=Math.min(255,Math.max(0,Math.round((n&255)*f)));return "#"+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1)}
+function applyColor(hex){document.documentElement.style.setProperty("--c",hex);document.documentElement.style.setProperty("--c2",shade(hex,0.72));document.querySelectorAll(".swatch").forEach(function(el){el.classList.toggle("on",el.dataset.hex===hex)})}
+(function buildColors(){var g=$("colorGrid");COLORS.forEach(function(c){var b=document.createElement("button");b.type="button";b.className="swatch";b.dataset.hex=c[1];b.style.background=c[1];b.textContent=c[0];b.title=c[0]+" "+c[1];b.onclick=function(){S.color=c[1];saveSettings();applyColor(c[1]);toast("按钮颜色已换成"+c[0])};g.appendChild(b)})})();
+(function buildSounds(){var g=$("soundGrid");SOUNDS.forEach(function(name){var b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent=name;b.onclick=function(){S.sound=name;S.soundOn=true;$("soundOn").checked=true;saveSettings();playSound(name);toast("点击音效："+name+"（已试听）")};g.appendChild(b)})})();
+/* ---------- 语言下拉 ---------- */
+function fillLangs(sel,includeAuto,val){sel.innerHTML="";LANGS.forEach(function(l){if(l[0]==="auto"&&!includeAuto)return;var o=document.createElement("option");o.value=l[0];o.textContent=l[1];sel.appendChild(o)});if(val)sel.value=val}
+fillLangs($("fromLang"),true,S.from);fillLangs($("toLang"),false,S.to);
+fillLangs($("ocrLang"),true,"auto");fillLangs($("ocrToLang"),false,"zh-CN");
+fillLangs($("voiceLang"),true,"en");fillLangs($("voiceToLang"),false,"zh-CN");
+fillLangs($("setFromLang"),true,S.from);fillLangs($("setToLang"),false,S.to);
+function swapPair(a,b){var t=a.value;if(b.value==="auto"){toast("目标语言不能是自动检测");return}a.value=b.value;b.value=(t==="auto"?"zh-CN":t)}
+$("btnSwap").onclick=function(){swapPair($("fromLang"),$("toLang"));syncLangSettings()};
+$("btnVoiceSwap").onclick=function(){swapPair($("voiceLang"),$("voiceToLang"))};
+$("btnSetSwap").onclick=function(){swapPair($("setFromLang"),$("setToLang"));syncLangSettings()};
+function syncLangSettings(){S.from=$("fromLang").value;S.to=$("toLang").value;$("setFromLang").value=S.from;$("setToLang").value=S.to;saveSettings()}
+$("fromLang").onchange=syncLangSettings;$("toLang").onchange=syncLangSettings;
+$("setFromLang").onchange=function(){$("fromLang").value=this.value;syncLangSettings()};
+$("setToLang").onchange=function(){$("toLang").value=this.value;syncLangSettings()};
+/* ---------- 页面切换 ---------- */
+var PAGES=["home","text","ocr","voice","history","settings","help","api"];
+function go(page){PAGES.forEach(function(p){$("page-"+p).classList.toggle("on",p===page)});document.querySelectorAll("#bottomNav button").forEach(function(b){b.classList.toggle("on",b.dataset.go===page)});window.scrollTo(0,0);if(page==="history")renderHistory()}
+document.querySelectorAll("[data-go]").forEach(function(el){el.addEventListener("click",function(){go(el.dataset.go)})});
+/* ---------- 模式切换 ---------- */
+function applyMode(){
+  var local=S.mode==="local";
+  $("modeLocal").classList.toggle("on",local);$("modeOnline").classList.toggle("on",!local);
+  $("setModeLocal").classList.toggle("on",local);$("setModeOnline").classList.toggle("on",!local);
+  $("modeNote").innerHTML=local?
+    "当前：<b>本地模型（默认）</b>。HTML 版的本地 = 浏览器内小词典，免网、不限额度，适合查常用词和短句；整句/长文请切「线上模型」。安卓/PC 版的本地是真离线大模型，断网整句可翻。":
+    "当前：<b>线上模型</b>。依次尝试 MyMemory、Google 免费接口，需联网；失败会写明原因。文本会发往引擎服务器。";
+}
+function setMode(m){S.mode=m;saveSettings();applyMode();toast(m==="local"?"已切到本地模型":"已切到线上模型")}
+$("modeLocal").onclick=function(){setMode("local")};$("modeOnline").onclick=function(){setMode("online")};
+$("setModeLocal").onclick=function(){setMode("local")};$("setModeOnline").onclick=function(){setMode("online")};
+/* ---------- 本地小词典 ---------- */
+var DICT_EN={"hello":"你好","hi":"你好","thank you":"谢谢","thanks":"谢谢","good morning":"早上好","good night":"晚安","goodbye":"再见","yes":"是的","no":"不","please":"请","sorry":"对不起","love":"爱","friend":"朋友","water":"水","food":"食物","cat":"猫","dog":"狗","book":"书","school":"学校","teacher":"老师","student":"学生","family":"家庭","mother":"妈妈","father":"爸爸","brother":"哥哥/弟弟","sister":"姐姐/妹妹","today":"今天","tomorrow":"明天","yesterday":"昨天","morning":"早上","night":"夜晚","happy":"快乐","beautiful":"美丽","good":"好","bad":"坏","big":"大","small":"小","new":"新","old":"旧","hot":"热","cold":"冷","help":"帮助","stop":"停止","start":"开始","wait":"等一下","come":"来","go":"去","eat":"吃","drink":"喝","sleep":"睡觉","money":"钱","time":"时间","day":"天","year":"年","people":"人们","world":"世界","life":"生活","home":"家","city":"城市","car":"汽车","phone":"电话","computer":"电脑","music":"音乐","movie":"电影","game":"游戏","how are you":"你好吗","i love you":"我爱你","see you later":"回头见","excuse me":"打扰一下","where":"哪里","when":"什么时候","why":"为什么","what":"什么","who":"谁","how":"怎么","how much":"多少钱","welcome":"欢迎","congratulations":"恭喜","good luck":"祝你好运"};
+var DICT_JA={"こんにちは":"你好","ありがとう":"谢谢","ありがとうございます":"非常感谢","おはよう":"早上好","こんばんは":"晚上好","さようなら":"再见","はい":"是的","いいえ":"不","すみません":"对不起/打扰一下","お願いします":"拜托了","愛":"爱","友達":"朋友","水":"水","猫":"猫","犬":"狗","本":"书","学校":"学校","先生":"老师","学生":"学生","家族":"家庭","母":"妈妈","父":"爸爸","今日":"今天","明日":"明天","昨日":"昨天","朝":"早上","夜":"夜晚","嬉しい":"高兴","美しい":"美丽","良い":"好","大きい":"大","小さい":"小","新しい":"新","暑い":"热","寒い":"冷","助けて":"救命/帮帮我","待って":"等一下","食べる":"吃","飲む":"喝","寝る":"睡觉","お金":"钱","時間":"时间","世界":"世界","家":"家","車":"汽车","電話":"电话","音楽":"音乐","映画":"电影","ゲーム":"游戏","大丈夫":"没关系","頑張って":"加油","お疲れ様":"辛苦了","いただきます":"我开动了","ごちそうさま":"吃饱了谢谢款待","いくら":"多少钱","どこ":"哪里","いつ":"什么时候","なぜ":"为什么","何":"什么","誰":"谁","ようこそ":"欢迎","おめでとう":"恭喜"};
+var DICT_KO={"안녕하세요":"你好","감사합니다":"谢谢","고맙습니다":"谢谢","안녕히 가세요":"再见","네":"是的","아니요":"不","죄송합니다":"对不起","사랑":"爱","친구":"朋友","물":"水","고양이":"猫","개":"狗","책":"书","학교":"学校","선생님":"老师","학생":"学生","가족":"家庭","엄마":"妈妈","아빠":"爸爸","오늘":"今天","내일":"明天","어제":"昨天","행복":"幸福","예쁘다":"漂亮","좋다":"好","크다":"大","작다":"小","덥다":"热","춥다":"冷","도와주세요":"请帮帮我","먹다":"吃","마시다":"喝","자다":"睡觉","돈":"钱","시간":"时间","세계":"世界","집":"家","차":"汽车","전화":"电话","음악":"音乐","영화":"电影","게임":"游戏","괜찮아요":"没关系","얼마예요":"多少钱","어디":"哪里","언제":"什么时候","왜":"为什么","무엇":"什么","누구":"谁","환영합니다":"欢迎","축하합니다":"恭喜"};
+function detectLang(text){
+  if(/[\u3040-\u30ff]/.test(text))return "ja";
+  if(/[\uac00-\ud7af]/.test(text))return "ko";
+  if(/[\u4e00-\u9fff]/.test(text))return "zh-CN";
+  if(/[\u0400-\u04ff]/.test(text))return "ru";
+  if(/[\u0600-\u06ff]/.test(text))return "ar";
+  if(/[\u0e00-\u0e7f]/.test(text))return "th";
+  return "en";
+}
+function localTranslate(text,from,to){
+  var src=from==="auto"?detectLang(text):from;
+  var key=text.trim().toLowerCase().replace(/[.!?。！？]+$/,"");
+  var dict=src==="ja"?DICT_JA:src==="ko"?DICT_KO:DICT_EN;
+  if(to!=="zh-CN")return null;
+  if(dict[key])return dict[key];
+  if(dict[text.trim()])return dict[text.trim()];
+  if(src==="en"){
+    var words=key.split(/\s+/);var hit=0;var out=words.map(function(w){var c=w.replace(/[^a-z'-]/g,"");if(DICT_EN[c]){hit++;return DICT_EN[c]}return w});
+    if(hit>0&&hit>=Math.ceil(words.length/2))return out.join(" ");
+  }
+  return null;
+}
+</script>
+<script>
+/* ---------- 线上翻译 ---------- */
+function mmCode(l){return l==="zh-CN"?"zh-CN":l}
+function fetchTimeout(url,opts,ms){return new Promise(function(res,rej){var ctrl=("AbortController" in window)?new AbortController():null;var timer=setTimeout(function(){if(ctrl)ctrl.abort();rej(new Error("请求超时（"+Math.round(ms/1000)+"秒），网络太慢或被墙"))},ms);var o=Object.assign({},opts||{});if(ctrl)o.signal=ctrl.signal;fetch(url,o).then(function(r){clearTimeout(timer);res(r)},function(e){clearTimeout(timer);rej(e)})})}
+function onlineTranslate(text,from,to){
+  var errors=[];
+  var src=from==="auto"?detectLang(text):from;
+  function tryMyMemory(){
+    var url="https://api.mymemory.translated.net/get?q="+encodeURIComponent(text.slice(0,450))+"&langpair="+encodeURIComponent(mmCode(src)+"|"+mmCode(to));
+    return fetchTimeout(url,{},15000).then(function(r){return r.json()}).then(function(j){
+      var t=j&&j.responseData&&j.responseData.translatedText;
+      if(j&&j.responseStatus&&String(j.responseStatus)!=="200")throw new Error("MyMemory 返回 "+j.responseStatus+"："+(j.responseDetails||"额度可能用完"));
+      if(!t)throw new Error("MyMemory 没返回译文");
+      if(/QUERY LENGTH LIMIT|INVALID|NO QUERY/i.test(t))throw new Error("MyMemory 拒绝："+t);
+      return {text:t,engine:"MyMemory 免费接口"};
+    }).catch(function(e){errors.push("MyMemory："+(e&&e.message?e.message:e));return tryGoogle()});
+  }
+  function tryGoogle(){
+    var url="https://translate.googleapis.com/translate_a/single?client=gtx&sl="+encodeURIComponent(from==="auto"?"auto":from)+"&tl="+encodeURIComponent(to)+"&dt=t&q="+encodeURIComponent(text.slice(0,1800));
+    return fetchTimeout(url,{},15000).then(function(r){if(!r.ok)throw new Error("Google 接口 HTTP "+r.status+"（可能被限流/需 VPN）");return r.json()}).then(function(j){
+      if(!j||!j[0])throw new Error("Google 接口没返回译文");
+      var t=j[0].map(function(seg){return seg&&seg[0]?seg[0]:""}).join("");
+      if(!t)throw new Error("Google 接口返回空译文");
+      return {text:t,engine:"Google 免费接口"};
+    }).catch(function(e){errors.push("Google："+(e&&e.message?e.message:e));throw new Error(errors.join("；"))});
+  }
+  return tryMyMemory();
+}
+function translateCore(text,from,to){
+  if(S.mode==="local"){
+    var local=localTranslate(text,from,to);
+    if(local)return Promise.resolve({text:local,engine:"本地小词典（浏览器内）"});
+    return Promise.reject(new Error("LOCAL_MISS"));
+  }
+  return onlineTranslate(text,from,to);
+}
+var lastTrans={src:"",dst:"",from:"auto",to:"zh-CN",source:"文本翻译"};
+function showMsg(elId,html,cls){$(elId).innerHTML=html?'<div class="'+(cls||"okbox")+'">'+html+"</div>":""}
+function doTranslate(){
+  var text=$("srcText").value.trim();
+  if(!text){toast("先输入要翻译的文字");return}
+  var from=$("fromLang").value,to=$("toLang").value;
+  var btn=$("btnTranslate");btn.disabled=true;btn.textContent="翻译中…";
+  showMsg("transMsg","");
+  translateCore(text,from,to).then(function(r){
+    $("dstText").textContent=r.text;
+    lastTrans={src:text,dst:r.text,from:from,to:to,source:"文本翻译"};
+    showMsg("transMsg","✅ 翻译成功（"+esc(r.engine)+"）","okbox");
+    addHistory(lastTrans,false);
+    if(S.autoSpeak)speak(r.text,to);
+  }).catch(function(e){
+    if(e&&e.message==="LOCAL_MISS"){
+      $("dstText").textContent="（本地小词典没查到这句）";
+      showMsg("transMsg",'本地小词典词量有限，没查到这句——这不是故障。<button class="btn" id="btnGoOnline" type="button" style="margin-top:8px">切到线上模型再翻一次</button>',"note");
+      var b=$("btnGoOnline");if(b)b.onclick=function(){setMode("online");doTranslate()};
+    }else{
+      $("dstText").textContent="（翻译失败，没有假装成功）";
+      showMsg("transMsg","❌ 翻译失败："+esc(e&&e.message?e.message:e)+"<br>排查：① 网络是否通、是否需要 VPN；② MyMemory 匿名额度约 1000 词/天/IP，挂 VPN 时额度常被共享用完；③ 稍后再试，或切本地小词典查常用词。","errbox");
+    }
+  }).then(function(){btn.disabled=false;btn.textContent="翻译"});
+}
+$("btnTranslate").onclick=doTranslate;
+$("srcText").addEventListener("input",function(){$("charCount").textContent=this.value.length+" 字"});
+$("btnClear").onclick=function(){$("srcText").value="";$("dstText").textContent="译文会出现在这里";$("charCount").textContent="0 字";showMsg("transMsg","")};
+$("btnPaste").onclick=function(){
+  if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(function(t){$("srcText").value=t;$("charCount").textContent=t.length+" 字";toast("已粘贴")},function(){toast("浏览器不让读剪贴板，请长按输入框手动粘贴")})}
+  else toast("此浏览器不支持一键粘贴，请长按输入框手动粘贴");
+};
+$("btnCopyDst").onclick=function(){var t=$("dstText").textContent;if(!t||t.indexOf("会出现")>=0){toast("还没有译文");return}copyText(t,"译文已复制")};
+$("btnFav").onclick=function(){if(!lastTrans.dst){toast("先翻译一句再收藏");return}addHistory(lastTrans,true);toast("⭐ 已收藏到历史收藏")};
+function speak(text,lang){
+  if(!("speechSynthesis" in window)){toast("此浏览器不支持朗读");return}
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);
+  u.lang=lang==="zh-CN"?"zh-CN":lang==="en"?"en-US":lang==="ja"?"ja-JP":lang==="ko"?"ko-KR":lang;
+  u.rate=0.95;speechSynthesis.speak(u);
+}
+$("btnSpeakDst").onclick=function(){var t=$("dstText").textContent;if(t&&t.indexOf("会出现")<0)speak(t,$("toLang").value);else toast("还没有译文")};
+$("btnSpeakSrc").onclick=function(){var t=$("srcText").value.trim();if(t)speak(t,$("fromLang").value==="auto"?detectLang(t):$("fromLang").value);else toast("先输入原文")};
+/* ---------- 历史收藏 ---------- */
+function loadHist(){try{return JSON.parse(localStorage.getItem("jyy_history")||"[]")}catch(e){return[]}}
+function saveHist(h){try{localStorage.setItem("jyy_history",JSON.stringify(h.slice(0,500)))}catch(e){toast("本地存储已满，旧记录可能没存上")}}
+function addHistory(item,fav){
+  if(!item.src||!item.dst)return;
+  var h=loadHist();
+  var exist=h.findIndex(function(x){return x.src===item.src&&x.dst===item.dst});
+  if(exist>=0){if(fav)h[exist].fav=true;h[exist].time=Date.now();var it=h.splice(exist,1)[0];h.unshift(it)}
+  else h.unshift({src:item.src,dst:item.dst,from:item.from,to:item.to,source:item.source||"文本翻译",fav:!!fav,time:Date.now()});
+  saveHist(h);
+}
+var favOnly=false;
+$("btnHistFavOnly").onclick=function(){favOnly=!favOnly;this.textContent=favOnly?"看全部":"只看收藏";renderHistory()};
+function renderHistory(){
+  var q=($("histSearch").value||"").trim().toLowerCase();
+  var h=loadHist().filter(function(x){return(!favOnly||x.fav)&&(!q||x.src.toLowerCase().indexOf(q)>=0||x.dst.toLowerCase().indexOf(q)>=0)});
+  var box=$("histList");
+  if(!h.length){box.innerHTML='<p class="mut">暂无记录。翻译或收藏后会出现在这里。</p>';return}
+  box.innerHTML=h.map(function(x,i){
+    var d=new Date(x.time);
+    return '<div class="hist"><div class="src">'+esc(x.src)+'</div><div class="dst">'+esc(x.dst)+'</div>'+
+    '<div class="meta">'+esc(LANGNAME[x.from]||x.from)+' → '+esc(LANGNAME[x.to]||x.to)+' · '+esc(x.source)+' · '+d.toLocaleString()+(x.fav?" · ⭐已收藏":"")+'</div>'+
+    '<div class="grid g4"><button class="btn ghost" data-hact="fav" data-hi="'+i+'" type="button">'+(x.fav?"取消收藏":"⭐ 收藏")+'</button>'+
+    '<button class="btn ghost" data-hact="copy" data-hi="'+i+'" type="button">复制译文</button>'+
+    '<button class="btn ghost" data-hact="speak" data-hi="'+i+'" type="button">🔊 朗读</button>'+
+    '<button class="btn gray" data-hact="del" data-hi="'+i+'" type="button">删除</button></div></div>';
+  }).join("");
+  box.querySelectorAll("[data-hact]").forEach(function(b){b.onclick=function(){
+    var item=h[Number(b.dataset.hi)];var all=loadHist();
+    var idx=all.findIndex(function(x){return x.src===item.src&&x.dst===item.dst&&x.time===item.time});
+    if(b.dataset.hact==="copy")copyText(item.dst,"译文已复制");
+    if(b.dataset.hact==="speak")speak(item.dst,item.to);
+    if(b.dataset.hact==="fav"&&idx>=0){all[idx].fav=!all[idx].fav;saveHist(all);renderHistory()}
+    if(b.dataset.hact==="del"&&idx>=0){all.splice(idx,1);saveHist(all);renderHistory();toast("已删除一条")}
+  }});
+}
+$("histSearch").addEventListener("input",renderHistory);
+$("btnHistClear").onclick=function(){if(!loadHist().length){toast("本来就是空的");return}if(confirm("确定清空全部历史收藏？此操作不可恢复。")){saveHist([]);renderHistory();toast("已清空全部")}};
+function tsvCell(s){return String(s||"").replace(/[\t\r\n]+/g," ")}
+$("btnExportAnki").onclick=function(){
+  var h=loadHist();if(!h.length){toast("没有可导出的记录");return}
+  var lines=h.map(function(x){return[tsvCell(x.src),tsvCell(x.dst),tsvCell((LANGNAME[x.from]||x.from)+"→"+(LANGNAME[x.to]||x.to)),tsvCell(x.source),new Date(x.time).toLocaleString()].join("\t")});
+  download("君语悦-Anki导出.tsv","﻿"+lines.join("\r\n"),"text/tab-separated-values;charset=utf-8");
+  showMsg("histMsg","✅ 已导出 "+h.length+" 条 Anki TSV。Anki 里选「导入文件」，字段依次 原文/译文/语言/来源/时间。","okbox");
+};
+$("btnExportTxt").onclick=function(){
+  var h=loadHist();if(!h.length){toast("没有可导出的记录");return}
+  download("君语悦-历史收藏.txt",h.map(function(x){return x.src+"\n"+x.dst+"\n（"+(LANGNAME[x.from]||x.from)+"→"+(LANGNAME[x.to]||x.to)+" · "+x.source+"）"}).join("\n\n"));
+  toast("已导出 "+h.length+" 条");
+};
+/* ---------- OCR ---------- */
+var ocrImgData=null,tessLoaded=false,tessLoading=null;
+function setOcrImage(dataUrl){ocrImgData=dataUrl;var img=$("ocrImg");img.src=dataUrl;img.style.display="block";$("btnOcrRun").disabled=false;showMsg("ocrMsg","图片已就绪，点「开始识别」。","okbox")}
+function readFileAsImage(file){if(!file)return;if(file.type.indexOf("image")!==0){toast("请选择图片文件");return}var r=new FileReader();r.onload=function(){setOcrImage(r.result)};r.readAsDataURL(file)}
+$("btnOcrUpload").onclick=function(){$("ocrFile").click()};
+$("btnOcrCam").onclick=function(){$("ocrCam").click()};
+$("ocrFile").onchange=function(){readFileAsImage(this.files[0])};
+$("ocrCam").onchange=function(){readFileAsImage(this.files[0])};
+$("btnOcrPaste").onclick=function(){
+  if(navigator.clipboard&&navigator.clipboard.read){navigator.clipboard.read().then(function(items){
+    for(var i=0;i<items.length;i++){var types=items[i].types.filter(function(t){return t.indexOf("image")===0});if(types.length){items[i].getType(types[0]).then(readFileAsImage);return}}
+    toast("剪贴板里没有图片，请先复制一张截图");
+  },function(){toast("浏览器不让读剪贴板图片，请用上传或拍照")})}
+  else toast("此浏览器不支持粘贴图片，请用上传或拍照");
+};
+document.addEventListener("paste",function(e){if(!$("page-ocr").classList.contains("on"))return;var items=(e.clipboardData||{}).items||[];for(var i=0;i<items.length;i++){if(items[i].type.indexOf("image")===0){readFileAsImage(items[i].getAsFile());toast("已粘贴图片");break}}});
+$("btnOcrClear").onclick=function(){ocrImgData=null;$("ocrImg").style.display="none";$("btnOcrRun").disabled=true;$("ocrResult").value="";$("ocrDst").textContent="译文会出现在这里";showMsg("ocrMsg","")};
+function loadTesseract(){
+  if(tessLoaded&&window.Tesseract)return Promise.resolve();
+  if(tessLoading)return tessLoading;
+  tessLoading=new Promise(function(res,rej){
+    var s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.onload=function(){tessLoaded=true;res()};
+    s.onerror=function(){tessLoading=null;rej(new Error("OCR 引擎加载失败：需要联网（CDN 被墙时请开 VPN 或换网络）"))};
+    document.head.appendChild(s);
+  });
+  return tessLoading;
+}
+var TESS_LANG={"zh-CN":"chi_sim","en":"eng","ja":"jpn","ko":"kor","fr":"fra","de":"deu","es":"spa","ru":"rus","it":"ita","pt":"por","ar":"ara","th":"tha","vi":"vie"};
+$("btnOcrRun").onclick=function(){
+  if(!ocrImgData){toast("先上传或拍一张图片");return}
+  var btn=this;btn.disabled=true;btn.textContent="识别中…";
+  var lang=$("ocrLang").value;var tess=TESS_LANG[lang]||"eng+jpn+chi_sim";
+  showMsg("ocrMsg","正在加载 OCR 引擎（首次需联网下载，稍等）…","note");
+  loadTesseract().then(function(){
+    showMsg("ocrMsg","引擎已加载，识别中…（语言包首次也要下载）","note");
+    return Tesseract.recognize(ocrImgData,tess,{logger:function(m){if(m.status==="recognizing text")showMsg("ocrMsg","识别中… "+Math.round((m.progress||0)*100)+"%","note")}});
+  }).then(function(r){
+    var text=(r&&r.data&&r.data.text||"").trim();
+    $("ocrResult").value=text;
+    if(text)showMsg("ocrMsg","✅ 识别完成，共 "+text.length+" 字。检查错字后点「翻译识别结果」。","okbox");
+    else showMsg("ocrMsg","⚠️ 没识别出文字：图片可能太糊、文字太小或语言选错。把图片裁到纯文字区再试。","note");
+  }).catch(function(e){showMsg("ocrMsg","❌ 识别失败："+esc(e&&e.message?e.message:e),"errbox")})
+  .then(function(){btn.disabled=false;btn.textContent="开始识别"});
+};
+function ocrTranslate(){
+  var text=$("ocrResult").value.trim();if(!text){toast("先识别出文字");return}
+  var from=$("ocrLang").value,to=$("ocrToLang").value;
+  translateCore(text,from,to).then(function(r){
+    $("ocrDst").textContent=r.text;
+    lastTrans={src:text,dst:r.text,from:from,to:to,source:"OCR"};
+    addHistory(lastTrans,false);
+    showMsg("ocrMsg","✅ 翻译成功（"+esc(r.engine)+"）","okbox");
+  }).catch(function(e){
+    if(e&&e.message==="LOCAL_MISS")showMsg("ocrMsg",'本地小词典查不到整段文字。<button class="btn" id="btnOcrOnline" type="button" style="margin-top:8px">切线上模型翻译</button>',"note"),$("btnOcrOnline").onclick=function(){setMode("online");ocrTranslate()};
+    else showMsg("ocrMsg","❌ 翻译失败："+esc(e&&e.message?e.message:e),"errbox");
+  });
+}
+$("btnOcrTranslate").onclick=ocrTranslate;
+$("btnOcrCopy").onclick=function(){var t=$("ocrResult").value.trim();if(t)copyText(t,"识别文字已复制");else toast("还没有识别结果")};
+$("btnOcrFav").onclick=function(){if(lastTrans.source==="OCR"&&lastTrans.dst){addHistory(lastTrans,true);toast("⭐ 已收藏")}else toast("先翻译识别结果再收藏")};
+$("btnOcrToText").onclick=function(){var t=$("ocrResult").value.trim();if(t){$("srcText").value=t;$("charCount").textContent=t.length+" 字"}go("text")};
+</script>
+<script>
+/* ---------- 语音字幕 ---------- */
+var recog=null,voiceOn=false,voiceLines=[];
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function voiceLangTag(l){return{"zh-CN":"zh-CN","en":"en-US","ja":"ja-JP","ko":"ko-KR","fr":"fr-FR","de":"de-DE","es":"es-ES","ru":"ru-RU","it":"it-IT","pt":"pt-PT","ar":"ar-SA","th":"th-TH","vi":"vi-VN"}[l]||"en-US"}
+function renderVoiceLog(){
+  $("voiceLog").innerHTML=voiceLines.length?voiceLines.map(function(x){return '<div class="hist"><div class="src">'+esc(x.src)+'</div><div class="dst">'+esc(x.dst||"")+'</div></div>'}).join(""):'<p class="mut">还没有字幕。</p>';
+}
+function handleFinalSentence(text){
+  var from=$("voiceLang").value==="auto"?detectLang(text):$("voiceLang").value;
+  var to=$("voiceToLang").value;
+  $("subSrc").textContent=text;$("subInterim").textContent="";
+  var entry={src:text,dst:""};voiceLines.push(entry);renderVoiceLog();
+  if(!$("voiceAutoTrans").checked){$("subDst").textContent="（自动翻译已关）";return}
+  $("subDst").textContent="翻译中…";
+  var wasMode=S.mode;
+  var p=(wasMode==="local"&&!localTranslate(text,from,to))?onlineTranslate(text,from,to):translateCore(text,from,to);
+  p.then(function(r){
+    entry.dst=r.text;$("subDst").textContent=r.text;renderVoiceLog();
+    if($("voiceSaveHist").checked)addHistory({src:text,dst:r.text,from:from,to:to,source:"语音字幕"},false);
+  }).catch(function(e){
+    entry.dst="（翻译失败："+(e&&e.message?e.message:e)+"）";$("subDst").textContent=entry.dst;renderVoiceLog();
+  });
+}
+$("btnVoiceStart").onclick=function(){
+  if(!SR){showMsg("voiceMsg","❌ 此浏览器不支持语音识别（SpeechRecognition）。请用 Chrome / Edge 打开本页；微信内置浏览器、Safari 多半不支持。安卓版有离线语音模型，不受此限。","errbox");return}
+  if(location.protocol!=="https:"&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1"){
+    showMsg("voiceMsg","⚠️ 当前不是 https 打开，浏览器可能拒绝麦克风。请用 https 地址（如 GitHub Pages）打开再试；下面仍尝试启动，失败会显示原因。","note");
+  }
+  recog=new SR();
+  var lang=$("voiceLang").value;
+  recog.lang=voiceLangTag(lang==="auto"?"en":lang);
+  recog.continuous=true;recog.interimResults=true;
+  recog.onresult=function(e){
+    var interim="";
+    for(var i=e.resultIndex;i<e.results.length;i++){
+      var r=e.results[i];
+      if(r.isFinal){var t=r[0].transcript.trim();if(t)handleFinalSentence(t)}
+      else interim+=r[0].transcript;
+    }
+    if(interim)$("subInterim").textContent="听ing："+interim;
+  };
+  recog.onerror=function(e){
+    var map={"not-allowed":"麦克风权限被拒绝：点地址栏锁图标允许麦克风后重试","service-not-allowed":"语音识别服务被浏览器禁用","no-speech":"没听清声音：确认声音外放、音量调大、戴耳机时麦克风听不到","audio-capture":"找不到麦克风设备","network":"语音识别需联网，网络连不上识别服务","language-not-supported":"浏览器不支持所选识别语言，换一种语言试试","aborted":"识别被中断"};
+    showMsg("voiceMsg","❌ 语音识别错误（"+esc(e.error)+"）："+esc(map[e.error]||"未知错误"),"errbox");
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture")stopVoice();
+  };
+  recog.onend=function(){if(voiceOn){try{recog.start()}catch(e){}}};
+  try{recog.start();voiceOn=true;$("btnVoiceStart").disabled=true;$("btnVoiceStop").disabled=false;
+    showMsg("voiceMsg","🎙️ 正在听声（识别语言："+esc(LANGNAME[lang]||lang)+(lang==="auto"?"，自动检测按英语听，日语/韩语请先选好语言":"")+"）。说话或让视频外放，逐句出字幕。","okbox");
+  }catch(e){showMsg("voiceMsg","❌ 启动失败："+esc(e.message||e),"errbox")}
+};
+function stopVoice(){voiceOn=false;if(recog){try{recog.stop()}catch(e){}recog=null}$("btnVoiceStart").disabled=false;$("btnVoiceStop").disabled=true}
+$("btnVoiceStop").onclick=function(){stopVoice();showMsg("voiceMsg","已停止听声。","note")};
+$("subSize").addEventListener("input",function(){$("subDst").style.fontSize=this.value+"px";S.subSize=Number(this.value);saveSettings()});
+$("btnVoiceCopy").onclick=function(){if(!voiceLines.length){toast("还没有字幕");return}copyText(voiceLines.map(function(x){return x.src+"\n"+(x.dst||"")}).join("\n\n"),"全部字幕已复制")};
+$("btnVoiceClear").onclick=function(){voiceLines=[];renderVoiceLog();$("subSrc").textContent="原文会出现在这里";$("subDst").textContent="译文字幕";$("subInterim").textContent=""};
+/* ---------- 一键分享 13 平台 ---------- */
+var sharePayload="";
+function openShare(text){
+  sharePayload=text||("君语悦 v1.0.8：文本翻译、OCR识别、语音字幕、历史收藏。HTML版浏览器直接用，安卓版有悬浮字幕+离线三模型。作者QQ 710013903 "+location.href);
+  $("shareText").value=sharePayload;
+  $("shareModal").classList.add("on");
+}
+(function buildShare(){
+  var g=$("shareGrid");
+  SHARE_PLATFORMS.forEach(function(p){
+    var b=document.createElement("button");b.type="button";b.className="btn ghost";b.textContent=p[0];
+    b.onclick=function(){copyText($("shareText").value,"分享文本已复制，去"+p[0]+"粘贴发布");window.open(p[1],"_blank")};
+    g.appendChild(b);
+  });
+  var extra=document.createElement("button");extra.type="button";extra.className="btn gray wide";extra.textContent="只复制分享文本（不打开平台）";
+  extra.onclick=function(){copyText($("shareText").value,"分享文本已复制")};
+  g.appendChild(extra);
+})();
+$("btnSysShare").onclick=function(){
+  var t=$("shareText").value;
+  if(navigator.share){navigator.share({title:"君语悦",text:t,url:location.href}).catch(function(){})}
+  else{copyText(t,"此浏览器不支持系统分享，文本已复制")}
+};
+$("btnShareTop").onclick=function(){openShare()};
+$("btnShareHome").onclick=function(){openShare()};
+$("btnShareHelp").onclick=function(){openShare()};
+$("btnShareResult").onclick=function(){
+  if(lastTrans.dst)openShare("【君语悦翻译】"+lastTrans.src+" → "+lastTrans.dst+"（作者QQ 710013903）");
+  else openShare();
+};
+document.querySelectorAll("[data-close]").forEach(function(b){b.onclick=function(){$(b.dataset.close).classList.remove("on");if(b.dataset.close==="qrModal")stopQr()}});
+document.querySelectorAll(".modal").forEach(function(m){m.addEventListener("click",function(e){if(e.target===m){m.classList.remove("on");if(m.id==="qrModal")stopQr()}})});
+/* ---------- 扫二维码 ---------- */
+var qrStream=null,qrTimer=null;
+function openQr(){$("qrModal").classList.add("on");showMsg("qrMsg","")}
+$("btnQrTop").onclick=openQr;$("featQr").onclick=openQr;$("btnQrSet").onclick=openQr;
+function stopQr(){if(qrTimer){clearInterval(qrTimer);qrTimer=null}if(qrStream){qrStream.getTracks().forEach(function(t){t.stop()});qrStream=null}$("qrVideo").style.display="none"}
+function qrFound(text){
+  stopQr();$("qrManual").value=text;
+  showMsg("qrMsg","✅ 扫到内容："+esc(text)+"<br>点「打开链接」或「复制内容」。","okbox");
+  if(/^https?:\/\//i.test(text))window.open(text,"_blank");
+}
+$("btnQrStart").onclick=function(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showMsg("qrMsg","❌ 此浏览器不支持摄像头调用（需 https + 现代浏览器）。请手动粘贴二维码内容。","errbox");return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}).then(function(stream){
+    qrStream=stream;var v=$("qrVideo");v.srcObject=stream;v.style.display="block";v.play();
+    showMsg("qrMsg","摄像头已打开，对准二维码…","note");
+    var canvas=document.createElement("canvas");
+    function scanWith(detector){
+      qrTimer=setInterval(function(){
+        if(v.readyState<2)return;
+        if(detector){detector.detect(v).then(function(codes){if(codes&&codes.length)qrFound(codes[0].rawValue)}).catch(function(){})}
+        else if(window.jsQR){
+          canvas.width=v.videoWidth;canvas.height=v.videoHeight;
+          var ctx=canvas.getContext("2d");ctx.drawImage(v,0,0);
+          var img=ctx.getImageData(0,0,canvas.width,canvas.height);
+          var code=jsQR(img.data,img.width,img.height);
+          if(code&&code.data)qrFound(code.data);
+        }
+      },350);
+    }
+    if("BarcodeDetector" in window){try{scanWith(new BarcodeDetector({formats:["qr_code"]}));return}catch(e){}}
+    if(window.jsQR){scanWith(null);return}
+    var s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    s.onload=function(){scanWith(null)};
+    s.onerror=function(){showMsg("qrMsg","⚠️ 扫码解码库加载失败（需联网），摄像头画面仍开着但解不了码。请手动粘贴二维码内容。","note")};
+    document.head.appendChild(s);
+  }).catch(function(e){showMsg("qrMsg","❌ 摄像头打开失败："+esc(e.name==="NotAllowedError"?"权限被拒绝，请允许摄像头":(e.message||e))+"。可手动粘贴二维码内容。","errbox")});
+};
+$("btnQrStop").onclick=function(){stopQr();showMsg("qrMsg","摄像头已停止。","note")};
+$("btnQrOpen").onclick=function(){var t=$("qrManual").value.trim();if(!t){toast("先粘贴内容");return}if(/^https?:\/\//i.test(t))window.open(t,"_blank");else toast("这不是链接，已为你复制");if(!/^https?:\/\//i.test(t))copyText(t)};
+$("btnQrCopy").onclick=function(){var t=$("qrManual").value.trim();if(t)copyText(t,"二维码内容已复制");else toast("先粘贴内容")};
+/* ---------- API / MCP 测试 ---------- */
+function apiBase(){return $("apiAddr").value.trim().replace(/\/+$/,"")}
+function apiCall(path,opts){
+  var base=apiBase(),token=$("apiToken").value.trim();
+  if(!base){showMsg("apiMsg","先填设备地址，如 http://192.168.1.50:18765","note");return Promise.reject(new Error("no addr"))}
+  S.apiAddr=base;saveSettings();
+  var o=Object.assign({},opts||{});o.headers=Object.assign({"Authorization":"Bearer "+token,"X-API-Key":token},o.headers||{});
+  $("apiOut").textContent="调用中："+(o.method||"GET")+" "+base+path+" …";
+  return fetchTimeout(base+path,o,12000).then(function(r){
+    return r.text().then(function(t){
+      var pretty=t;try{pretty=JSON.stringify(JSON.parse(t),null,2)}catch(e){}
+      $("apiOut").textContent="HTTP "+r.status+"\n"+pretty;
+      if(r.status===401)showMsg("apiMsg","❌ 401 未授权：Token 不对，去安卓/PC 设置页核对（重置后旧 Token 立即失效）。","errbox");
+      else if(r.ok)showMsg("apiMsg","✅ 调用成功（HTTP "+r.status+"）","okbox");
+      else showMsg("apiMsg","⚠️ 设备返回 HTTP "+r.status+"，看下方内容。","note");
+      return t;
+    });
+  }).catch(function(e){
+    if(e&&e.message==="no addr")return;
+    $("apiOut").textContent="调用失败："+(e&&e.message?e.message:e);
+    showMsg("apiMsg","❌ 连不上。排查：① 安卓/PC 已开「API 与 MCP」开关；② 同一 WiFi，地址 IP 以设置页为准；③ 本页 https 打开时浏览器拦截 http 局域网（混合内容），请下载本页本地打开或用 curl 测。","errbox");
+  });
+}
+$("btnApiHealth").onclick=function(){apiCall("/health")};
+$("btnApiModels").onclick=function(){apiCall("/models")};
+$("btnApiAsr").onclick=function(){apiCall("/asr/status")};
+$("btnApiTranslate").onclick=function(){
+  apiCall("/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:$("apiTestText").value||"hello",from:"auto",to:"zh-CN"})});
+};
+$("btnCopyCurl").onclick=function(){copyText($("curlExample").textContent.trim(),"curl 示例已复制")};
+$("btnCopyMcp").onclick=function(){copyText($("mcpExample").textContent.trim(),"MCP 配置已复制")};
+/* ---------- 设置绑定 ---------- */
+$("soundOn").onchange=function(){S.soundOn=this.checked;saveSettings();toast(this.checked?"点击音效已开":"点击音效已关")};
+$("autoSpeak").onchange=function(){S.autoSpeak=this.checked;saveSettings()};
+$("btnResetSettings").onclick=function(){S=Object.assign({},DEF);saveSettings();initSettingsUI();toast("已恢复默认设置（历史收藏未动）")};
+function initSettingsUI(){
+  applyColor(S.color);applyMode();
+  $("soundOn").checked=!!S.soundOn;$("autoSpeak").checked=!!S.autoSpeak;
+  $("fromLang").value=S.from;$("toLang").value=S.to;$("setFromLang").value=S.from;$("setToLang").value=S.to;
+  $("subSize").value=S.subSize;$("subDst").style.fontSize=S.subSize+"px";
+  if(S.apiAddr)$("apiAddr").value=S.apiAddr;
+}
+/* ---------- 联系作者 + 开发者文档（三连击） ---------- */
+var DEV_TEXT=[
+"君语悦 开发者文档",
+"版本：HTML版 v1.0.8（与安卓版对齐）",
+"作者：Han，QQ 710013903",
+"",
+"【开发进度】",
+"v1.0.0 首版：文本翻译/OCR框选/实时字幕/语音字幕/历史收藏/Anki导出（安卓+苹果）。",
+"v1.0.1 本机离线翻译引擎：首次下载约30MB模型，之后断网可翻。",
+"v1.0.2 12按钮颜色+12点击音效；语音字幕翻译（听外放）。",
+"v1.0.3 Gemma本地小模型：下载/导入/测试/删除。",
+"v1.0.5~v1.0.6 语音字幕修复：完整语言标签、错误码12路线枚举。",
+"v1.0.7 自带离线语音模型（Vosk英语/中文），不再报错误码12。",
+"v1.0.8 日文离线模型加入，三模型内置APK；本地/线上选择；API+MCP端口18765 Token鉴权；HTML版发布（7页单文件）。",
+"",
+"【HTML版说明】单文件 index.html，资产内嵌，无构建。OCR引擎Tesseract.js与扫码库jsQR按需CDN加载（需联网）；其余功能离线可用（线上翻译除外）。",
+"【已知限制】悬浮窗盖其他App、离线三模型、HOOK注入：浏览器做不到，见安卓版。Ctrl+T/Ctrl+L被浏览器占用，改Alt+T/Alt+L。",
+"【接口】REST /health /translate /ocr /asr/status /models；MCP POST /mcp 工具 translate_text/ocr_image/list_models/health。"
+].join("\n");
+function openDev(){$("devBody").innerHTML="<pre>"+esc(DEV_TEXT)+"</pre>";$("devModal").classList.add("on")}
+function bindContact(btn){
+  if(!btn)return;
+  var rightClicks=0,rcTimer=null,touchTaps=0,tTimer=null;
+  btn.addEventListener("click",function(){copyText("710013903","作者QQ 710013903 已复制")});
+  btn.addEventListener("contextmenu",function(e){
+    e.preventDefault();rightClicks++;
+    clearTimeout(rcTimer);rcTimer=setTimeout(function(){rightClicks=0},1200);
+    if(rightClicks>=3){rightClicks=0;openDev()}
+  });
+  btn.addEventListener("touchend",function(e){
+    if(e.touches&&e.touches.length===0&&e.changedTouches&&e.changedTouches.length>=2){}
+  });
+  btn.addEventListener("touchstart",function(e){
+    if(e.touches.length===2){touchTaps++;clearTimeout(tTimer);tTimer=setTimeout(function(){touchTaps=0},1200);if(touchTaps>=3){touchTaps=0;openDev()}}
+  },{passive:true});
+}
+bindContact($("btnContact"));bindContact($("btnContact2"));
+$("btnDevTxt").onclick=function(){download("君语悦-开发者文档.txt",DEV_TEXT)};
+$("btnDevMd").onclick=function(){download("君语悦-开发者文档.md","# "+DEV_TEXT.replace(/\n/g,"\n\n"))};
+$("btnDevHtml").onclick=function(){download("君语悦-开发者文档.html","<!DOCTYPE html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>君语悦开发者文档</title><pre>"+esc(DEV_TEXT)+"</pre></html>","text/html;charset=utf-8")};
+$("btnDevShare").onclick=function(){openShare(DEV_TEXT.slice(0,300))};
+/* ---------- 滚动按钮 + 快捷键 ---------- */
+$("btnScrollUp").onclick=function(){window.scrollBy({top:-window.innerHeight*0.85,behavior:"smooth"})};
+$("btnScrollDown").onclick=function(){window.scrollBy({top:window.innerHeight*0.85,behavior:"smooth"})};
+document.addEventListener("keydown",function(e){
+  if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();go("text");doTranslate();return}
+  if(!e.altKey)return;
+  var k=e.key.toLowerCase();
+  var pageKeys={"1":"home","2":"text","3":"ocr","4":"voice","5":"history","6":"settings","7":"help"};
+  if(pageKeys[k]){e.preventDefault();go(pageKeys[k])}
+  else if(k==="t"){e.preventDefault();go("text");doTranslate()}
+  else if(k==="l"){e.preventDefault();$("btnClear").click()}
+  else if(k==="s"){e.preventDefault();$("btnFav").click()}
+  else if(k==="c"){e.preventDefault();$("btnCopyDst").click()}
+  else if(e.key==="ArrowUp"){e.preventDefault();$("btnScrollUp").click()}
+  else if(e.key==="ArrowDown"){e.preventDefault();$("btnScrollDown").click()}
+});
+initSettingsUI();
+renderHistory();
+</script>
+</body>
+</html>
