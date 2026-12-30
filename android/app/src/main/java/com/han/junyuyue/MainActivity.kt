@@ -463,7 +463,9 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.0.9（2026-12-30）\n" +
+                    "君语悦 v1.1.0（2026-12-30）\n" +
+                    "更新：Gemma模型打包进APK（构建时从免Token镜像源下载校验放入assets，首次使用自动解压，开箱即用不用下载不用Token；APK因此增大约529MB）；下载修复改多源自动切换（默认免Token镜像源→官方源带Token，进度显示当前源，下载后校验完整大小）；\n" +
+                    "更新：朗读在线兜底（手机没装TTS引擎/初始化失败状态码-1/缺中英日语言包时自动切在线朗读Google免费语音，中英日测试按钮与原文译文朗读全覆盖，设置→朗读标注当前朗读方式，保留打开系统TTS设置）；线上免费按钮标注Google免费翻译（免Key）/MyMemory免费翻译（免Key）；\n" +
                     "更新：修复朗读译文没声音（旧版TTS初始化回调为空、没查语言包、失败静默；新版等初始化、逐语言查语音包、中英日朗读、长文分句、音频焦点，失败报具体原因，设置→朗读可测试并跳转系统TTS设置装语言包）；线上模型选择器（点「线上模型」弹出：免费引擎Google/MyMemory + 国内大模型DeepSeek/通义Qwen/豆包/文心/混元/GLM智谱/Kimi/MiniMax + 国外OpenAI/Gemini/Claude + 自定义接口，各预置常用模型名+自定义模型名，填Key本地加密存储、测试连接报成功耗时或具体失败原因，没Key不假装可用；这是大模型API，不是Agent智能体）；\n" +
                     "更新：开放API+MCP（设置→API与MCP，默认关，打开后局域网端口18765，REST接口/health、/translate、/ocr、/asr/status、/models，MCP端点/mcp工具translate_text/ocr_image/list_models/health，Token鉴权可复制/重置，限流+10MB上限，不做公网穿透）；英语精准+中文+日文三模型直接集成进APK（assets内置，首次使用自动解压，开箱即用不用下载；构建时Actions从Vosk官方下载校验放入，模型不进Git仓库；下载/导入保留作修复兜底）；新增「本地模型/线上模型」选择（语音页+设置页，默认本地：离线Vosk识别+本机离线翻译，流畅断网可用；线上：系统/在线识别+在线翻译，切换即时生效重启保留）；新增日文离线语音模型（Vosk日文轻量约48MB，文本页「从」选日语自动用日文离线模型识别；日文大模型约1GB为服务器版需大内存，手机选轻量版）；" +
                     "自带离线语音识别模型（Vosk，语音页下载英语精准约125MB/英语轻量40MB/中文42MB/日文48MB，断点续传+SHA-256校验+导入zip+测试+删除，AudioRecord采集本机流式识别断句翻译，不依赖系统识别服务、不再报错误码12，断网可用；系统识别多路线保留兜底）；" +
@@ -480,7 +482,7 @@ fun App(sharedText: String) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "君语悦 v1.0.9 开发者文档：见App内说明，作者QQ 710013903")
+                    copyToClipboard(ctx, "君语悦 v1.1.0 开发者文档：见App内说明，作者QQ 710013903")
                     showDev = false
                 }) { Text("复制导出") }
             },
@@ -1049,7 +1051,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
     }
     SectionCard("翻译引擎") {
-        EqualButtons(listOf("本机离线", "Google", "MyMemory"),
+        EqualButtons(listOf("本机离线", "Google免费翻译（免Key）", "MyMemory免费翻译（免Key）"),
             listOf("mlkit", "google", "mymemory").indexOf(engine)) { i ->
             onEngine(listOf("mlkit", "google", "mymemory")[i])
         }
@@ -1058,20 +1060,20 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             if (i == 0) { onEngine("gemma"); gemmaStatus = GemmaLocal.statusText(ctx) }
             else showOnline = true
         }
-        Text("本机离线：首次用每种语言下载约30MB模型（需联网一次），之后断网也能翻、无额度。Gemma本地：手机里跑Gemma小模型，断网翻译、无额度，需先在下方下载/导入模型。Google/MyMemory免费需联网且可能被限流。线上大模型：点「线上模型」选国内DeepSeek/通义Qwen/豆包/文心/混元/GLM智谱/Kimi/MiniMax或国外OpenAI/Gemini/Claude，填自己的Key（本地加密存），选模型名可测试连接；没Key用不了，不假装可用。",
+        Text("本机离线：首次用每种语言下载约30MB模型（需联网一次），之后断网也能翻、无额度。Gemma本地：模型已打包进App，首次使用自动解压，断网翻译、无额度、不用Token。Google/MyMemory免费需联网且可能被限流。线上大模型：点「线上模型」选国内DeepSeek/通义Qwen/豆包/文心/混元/GLM智谱/Kimi/MiniMax或国外OpenAI/Gemini/Claude，填自己的Key（本地加密存），选模型名可测试连接；没Key用不了，不假装可用。",
             fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
         Text("当前线上选择：$onlineLabel", fontSize = 14.sp, color = Color(0xFF333344))
         EqualButtons(listOf("选择线上模型（填Key/选模型/测试）")) { showOnline = true }
     }
     SectionCard("Gemma本地模型") {
         Text(gemmaStatus, fontSize = 14.sp, color = Color(0xFF333344))
-        Text("怎么接：①点「下载Gemma」下 ${GemmaLocal.DEFAULT_MODEL_NAME}（${GemmaLocal.APPROX_SIZE}，建议WiFi+开VPN），或点「导入模型文件」选已下载的 gemma3-1b-it-int4.task；②下载/导入完自动切到Gemma本地引擎；③之后断网也能翻。首次翻译加载模型要等几秒。HF下载若被拒：先到 huggingface.co/litert-community/Gemma3-1B-IT 登录同意Gemma条款，生成Token填下方再下；或浏览器下好文件再导入。",
+        Text("模型已打包进App：选「Gemma本地」引擎直接用，首次自动解压（约529MB，等几十秒），不用下载、不用Token、断网也能翻。「下载Gemma」是模型损坏时的修复：默认免Token镜像源，失败自动切官方源（官方需同意条款+Token填下方），进度显示当前源。也可以「导入模型文件」选 gemma3-1b-it-int4.task。",
             fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
         EqualButtons(listOf("下载Gemma", "导入模型文件")) { i ->
             if (!gemmaBusy) {
                 if (i == 1) pickGemma.launch(arrayOf("*/*"))
                 else {
-                    gemmaBusy = true; gemmaStatus = "开始下载Gemma（${GemmaLocal.APPROX_SIZE}）…"
+                    gemmaBusy = true; gemmaStatus = "开始下载Gemma（${GemmaLocal.APPROX_SIZE}，免Token镜像源优先）…"
                     scope.launch {
                         try {
                             val name = withContext(Dispatchers.IO) {
@@ -1110,7 +1112,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
         OutlinedTextField(gemmaUrl, { gemmaUrl = it; store.gemmaUrl = it },
             Modifier.fillMaxWidth(), label = { Text("Gemma模型下载地址") }, singleLine = true)
         OutlinedTextField(gemmaToken, { gemmaToken = it; store.gemmaHfToken = it },
-            Modifier.fillMaxWidth(), label = { Text("Hugging Face Token（下载被拒时填）") }, singleLine = true)
+            Modifier.fillMaxWidth(), label = { Text("Hugging Face Token（仅官方源需要，可不填）") }, singleLine = true)
     }
     SectionCard("按钮颜色（12种）") {
         Text("点一种，全App按钮立即统一变色。当前：${ButtonColors[colorIndex].first}",
@@ -1174,7 +1176,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
         }
     }
     SectionCard("朗读（TTS）") {
-        Text("朗读原文/译文用手机系统语音引擎。点下面测试中/英/日朗读；没声会报具体原因（多半是缺语言包）。",
+        Text("当前朗读方式：" + TtsSpeaker.lastMode + "。系统语音没装/缺语言包时自动切在线朗读（Google免费语音，中英日，需联网）。点下面测试中/英/日朗读。",
             fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
         EqualButtons(listOf("测试中文朗读", "测试英文朗读", "测试日文朗读")) { i ->
             val (txt, code) = when (i) {
@@ -1199,8 +1201,8 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
                 "OCR：拍照或选图识别文字再翻译。\n" +
                 "字幕：选区域→开悬浮窗权限→开始实时字幕→切到电影。\n" +
                 "语音：没字幕只有声音时，英语/中文/日文模型已内置App开箱即用（听日语先在文本页「从」选日语）→开悬浮窗权限→开始语音字幕翻译→切到电影外放，自动识别翻译悬浮显示，断网也能用、不报错误码12。模型选择：本地模型（默认，离线识别+本机翻译）/线上模型（在线识别翻译），语音页和设置页都能切。下载/导入zip是模型损坏时的修复兜底，可测试、删除。\n" +
-                "Gemma本地：设置→Gemma本地模型下载/导入模型，再选Gemma本地引擎，断网翻译。\n" +
-                "朗读：文本页朗读原文/朗读译文、语音页朗读译文，中英日都可读；没声看提示，多半缺语言包，设置→朗读→打开系统TTS设置下载。\n" +
+                "Gemma本地：模型已打包进App，选Gemma本地引擎直接用（首次自动解压），不用下载不用Token，断网翻译；下载/导入是修复兜底。\n" +
+                "朗读：文本页朗读原文/朗读译文、语音页朗读译文，中英日都可读；系统语音不可用自动切在线朗读（需联网），设置→朗读可测中英日、看当前方式、打开系统TTS设置装引擎。\n" +
                 "线上模型：点「线上模型」选免费引擎或国内外大模型（DeepSeek/通义/豆包/文心/混元/GLM/Kimi/MiniMax/OpenAI/Gemini/Claude），填Key、选模型、测试连接，保存后线上翻译就用它。\n" +
                 "API与MCP：设置→API与MCP打开开关（默认关），别的软件用局域网地址+Token调用翻译/OCR/模型清单，MCP配置可一键复制。\n" +
                 "按钮颜色/点击音效：设置里各12种，点选立即生效，音效可关。\n" +
@@ -1210,7 +1212,7 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.0.9，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.1.0，已是最新（发布页有新版时会提示）")
         }
     }
 }
@@ -1266,7 +1268,7 @@ fun OnlineModelDialog(store: Store, onDone: (String) -> Unit, onDismiss: () -> U
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("免费引擎（免Key）", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                EqualButtons(listOf("Google免费", "MyMemory免费"),
+                EqualButtons(listOf("Google免费翻译（免Key）", "MyMemory免费翻译（免Key）"),
                     listOf("google", "mymemory").indexOf(sel)) { i ->
                     pickProvider(listOf("google", "mymemory")[i])
                 }

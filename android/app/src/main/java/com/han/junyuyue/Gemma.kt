@@ -12,14 +12,22 @@ import java.net.URL
 
 /**
  * Gemma 本地小模型（MediaPipe LLM Inference，完全离线推理）。
- * 模型文件不打包进 APK（约555MB）：用户在 设置→Gemma本地模型 里
- * 一键下载，或导入自己下载好的 .task 文件到 App 私有目录。
+ * v1.1.0：模型打包进 APK（assets/gemma/，构建时Actions从免Token镜像源
+ * 下载校验放入，不进Git仓库），首次使用自动解压到私有目录，开箱即用；
+ * 下载（多源自动切换）/导入保留作修复兜底。
  */
 object GemmaLocal {
     const val DEFAULT_MODEL_NAME = "Gemma 3 1B IT int4"
+    // 默认免Token镜像源（已核对文件存在，约529MB）
     const val DEFAULT_URL =
+        "https://huggingface.co/MiCkSoftware/Gemma3-1B-IT-LiteRT/resolve/main/gemma3-1b-it-int4.task"
+    // 官方源备选（需同意Gemma条款+Token）
+    const val OFFICIAL_URL =
         "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.task"
-    const val APPROX_SIZE = "约555MB"
+    const val APPROX_SIZE = "约529MB"
+    const val BUNDLED_ASSET = "gemma/gemma3-1b-it-int4.task"
+    // 完整模型大小下限（防登录页/截断文件冒充）
+    const val MIN_MODEL_BYTES = 400_000_000L
 
     private var cached: LlmInference? = null
     private var cachedKey: String = ""
@@ -32,9 +40,38 @@ object GemmaLocal {
                 (it.name.endsWith(".task", true) || it.name.endsWith(".litertlm", true))
         }
 
+    fun hasBundled(ctx: Context): Boolean = try {
+        ctx.assets.open(BUNDLED_ASSET).use { it.read() >= 0 }
+    } catch (_: Exception) { false }
+
+    /** APK内置模型首次解压到私有目录（MediaPipe需真实文件路径）。 */
+    @Synchronized
+    fun ensureBundled(ctx: Context, onProgress: (String) -> Unit = {}): File? {
+        modelFile(ctx)?.let { return it }
+        if (!hasBundled(ctx)) return null
+        val tmp = File(modelDir(ctx), "bundled.part")
+        ctx.assets.open(BUNDLED_ASSET).use { ins ->
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(1024 * 1024); var done = 0L
+                while (true) {
+                    val n = ins.read(buf); if (n <= 0) break
+                    out.write(buf, 0, n); done += n
+                    if (done % (50L * 1024 * 1024) < buf.size)
+                        onProgress("首次解压内置Gemma模型 ${done / 1024 / 1024}MB…")
+                }
+            }
+        }
+        if (tmp.length() < MIN_MODEL_BYTES) { tmp.delete(); return null }
+        val dest = File(modelDir(ctx), "gemma-model.task")
+        tmp.renameTo(dest)
+        return dest
+    }
+
     fun statusText(ctx: Context): String {
-        val f = modelFile(ctx) ?: return "未安装模型。点「下载Gemma」或「导入模型文件」。"
-        return "已安装：${f.name}（${f.length() / 1024 / 1024}MB），可断网翻译。"
+        val f = modelFile(ctx)
+        if (f != null) return "已安装：${f.name}（${f.length() / 1024 / 1024}MB），可断网翻译。"
+        if (hasBundled(ctx)) return "模型已内置在App里，首次使用自动解压（约529MB），不用下载、不用Token。"
+        return "未安装模型。点「下载Gemma」（免Token镜像源）或「导入模型文件」。"
     }
 
     private fun checkAbi() {
@@ -79,24 +116,46 @@ object GemmaLocal {
         return dest.name
     }
 
-    /** 一键下载默认 Gemma 3 1B int4。HF 上该仓需先同意 Gemma 条款，
-     *  若返回401/403，填 Hugging Face Token，或改用导入文件。 */
+    /** 下载修复兜底：多源自动切换。顺序：用户填的地址（默认免Token镜像）
+     *  → 免Token镜像源 → 官方源（带Token如填）。进度显示当前源，
+     *  下载后校验大小（>=400MB）防截断/登录页。 */
     fun download(ctx: Context, url: String, hfToken: String,
                  onProgress: (String) -> Unit): String {
         checkAbi()
+        val sources = LinkedHashMap<String, String>()
+        if (url.isNotBlank()) sources[url.trim()] = "自定义/默认源"
+        sources[DEFAULT_URL] = "免Token镜像源"
+        sources[OFFICIAL_URL] = "官方源"
+        val errors = mutableListOf<String>()
+        for ((src, label) in sources) {
+            try {
+                onProgress("正在用$label下载Gemma…")
+                return downloadFrom(ctx, src, label, hfToken, onProgress)
+            } catch (e: Exception) {
+                errors.add("$label：${e.message}")
+                onProgress("$label失败，自动切换下一个源…")
+            }
+        }
+        throw Exception("全部下载源都失败：${errors.joinToString("；")}。可浏览器下好文件后点「导入模型文件」")
+    }
+
+    private fun downloadFrom(ctx: Context, url: String, label: String, hfToken: String,
+                             onProgress: (String) -> Unit): String {
         val tmp = File(modelDir(ctx), "downloading.part")
         var conn: HttpURLConnection? = null
         try {
             conn = URL(url.trim()).openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = true
             conn.connectTimeout = 30000; conn.readTimeout = 60000
-            conn.setRequestProperty("User-Agent", "Junyuyue/1.0")
-            if (hfToken.isNotBlank())
+            conn.setRequestProperty("User-Agent", "Junyuyue/1.1")
+            // Token只发给官方源，镜像源不用也不发
+            if (hfToken.isNotBlank() && url.contains("litert-community"))
                 conn.setRequestProperty("Authorization", "Bearer ${hfToken.trim()}")
             val code = conn.responseCode
             if (code == 401 || code == 403) throw Exception(
-                "下载被拒（$code）：Hugging Face需先登录同意Gemma条款并生成Token填到下方，或浏览器下载模型文件后点「导入模型文件」")
-            if (code !in 200..299) throw Exception("下载失败，服务器返回 $code")
+                "下载被拒（$code）" + if (url.contains("litert-community"))
+                    "：官方源需先同意Gemma条款并生成Token填到下方" else "：该源拒绝访问")
+            if (code !in 200..299) throw Exception("服务器返回 $code")
             val total = conn.contentLengthLong
             conn.inputStream.use { ins ->
                 tmp.outputStream().use { out ->
@@ -108,16 +167,18 @@ object GemmaLocal {
                         val pct = if (total > 0) (done * 100 / total).toInt() else -1
                         if (pct != lastPct) {
                             lastPct = pct
-                            onProgress(if (pct >= 0) "下载Gemma $pct%（${done / 1024 / 1024}/${total / 1024 / 1024}MB）"
-                                       else "下载Gemma ${done / 1024 / 1024}MB…")
+                            onProgress(if (pct >= 0) "$label下载Gemma $pct%（${done / 1024 / 1024}/${total / 1024 / 1024}MB）"
+                                       else "$label下载Gemma ${done / 1024 / 1024}MB…")
                         }
                     }
                 }
             }
+            if (total > 0 && tmp.length() != total)
+                throw Exception("下载不完整（${tmp.length() / 1024 / 1024}/${total / 1024 / 1024}MB）")
         } finally { conn?.disconnect() }
-        if (tmp.length() < 10_000_000) {
-            val kb = tmp.length() / 1024; tmp.delete()
-            throw Exception("下载到的不是模型文件（仅${kb}KB，可能是登录页），请填HF Token或导入文件")
+        if (tmp.length() < MIN_MODEL_BYTES) {
+            val mb = tmp.length() / 1024 / 1024; tmp.delete()
+            throw Exception("下载到的不是完整模型（仅${mb}MB，完整约529MB）")
         }
         closeCached()
         modelDir(ctx).listFiles()?.forEach { if (it != tmp) it.delete() }
@@ -140,8 +201,8 @@ object GemmaLocal {
     @Synchronized
     private fun inference(ctx: Context): LlmInference {
         checkAbi()
-        val f = modelFile(ctx) ?: throw Exception(
-            "还没装Gemma模型：设置→Gemma本地模型→下载Gemma（$APPROX_SIZE）或导入模型文件")
+        val f = ensureBundled(ctx) ?: throw Exception(
+            "还没装Gemma模型：设置→Gemma本地模型→下载Gemma（$APPROX_SIZE，免Token）或导入模型文件")
         val key = "${f.absolutePath}:${f.length()}:${f.lastModified()}"
         cached?.let { if (cachedKey == key) return it }
         closeCached()
