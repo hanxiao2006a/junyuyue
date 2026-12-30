@@ -36,7 +36,7 @@ jobs:
           node-version: "20"
 
       - name: 安装依赖（Electron / electron-builder / tesseract.js / vosk）
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --ignore-scripts
         env:
           ELECTRON_MIRROR: ""
 
