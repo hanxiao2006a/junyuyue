@@ -1,0 +1,127 @@
+name: 构建君语悦 PC 版（Setup.exe + 绿色版）
+
+# 云机是 Linux 无 Windows 真机，PC 版靠 GitHub Actions windows runner 构建。
+# 手动触发（可选挂 Release）或推 pc-v* 标签自动构建+发布。
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "构建后挂到 GitHub Release"
+        type: boolean
+        default: true
+      release_tag:
+        description: "Release 标签"
+        type: string
+        default: "pc-v1.0.8"
+  push:
+    tags:
+      - "pc-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-pc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装依赖（Electron / electron-builder / tesseract.js / vosk）
+        run: npm install --no-audit --no-fund
+        env:
+          ELECTRON_MIRROR: ""
+
+      - name: 源码自查（JS 语法 / JSON / 按钮与页面计数）
+        run: node scripts/verify.js
+
+      - name: 按 Electron ABI 重编译原生模块（vosk 的 ffi-napi）
+        run: npx electron-builder install-app-deps
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: 打包 Windows x64 程序目录（dist/win-unpacked）
+        run: npx electron-builder --win dir --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: 找 Inno Setup 编译器（runner 预装，没有就装）
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) { throw "找不到 ISCC.exe，Inno Setup 安装失败" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "ISCC: $iscc"
+
+      - name: Inno Setup 打 Setup.exe 安装向导
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & "$env:ISCC" "/DMyAppVersion=$version" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败，退出码 $LASTEXITCODE" }
+          Get-ChildItem dist\installer | Format-Table Name, Length
+
+      - name: 打绿色版 zip（免安装，解压即用）
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $zip = "dist\Junyuyue-PC-v$version-green.zip"
+          Compress-Archive -Path "dist\win-unpacked\*" -DestinationPath $zip -Force
+          Get-Item $zip | Format-Table Name, Length
+
+      - name: 汇总产物大小（Setup / 绿色版 / 程序目录）
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\installer\*.exe, dist\*.zip |
+            ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+          $dirSize = (Get-ChildItem dist\win-unpacked -Recurse -File |
+            Measure-Object Length -Sum).Sum
+          "win-unpacked 程序目录合计 {0:N1} MB" -f ($dirSize / 1MB)
+
+      - name: 上传构建产物（Actions Artifacts）
+        uses: actions/upload-artifact@v4
+        with:
+          name: junyuyue-pc-v1.0.8
+          path: |
+            pc/dist/installer/*.exe
+            pc/dist/*.zip
+          if-no-files-found: error
+
+      - name: 挂 GitHub Release（Setup.exe + 绿色版 zip）
+        if: >-
+          (github.event_name == 'push') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "push") {
+            "${{ github.ref_name }}"
+          } else { "${{ inputs.release_tag }}" }
+          $notes = Get-Content docs\更新说明-v1.0.8.md -Raw
+          $assets = @(
+            (Get-ChildItem dist\installer\*.exe).FullName,
+            (Get-ChildItem dist\*.zip).FullName
+          )
+          gh release view $tag --repo "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $assets --clobber --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $assets --title "君语悦 PC 版 v1.0.8" `
+              --notes $notes --repo "${{ github.repository }}"
+          }

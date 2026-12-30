@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>君语悦</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="brand-mark">君</span>
+    <div><div class="brand-name">君语悦</div><div class="brand-sub">PC 版 v1.0.8 · 翻译 / OCR / 语音字幕</div></div>
+  </div>
+  <div class="top-actions">
+    <button class="btn small" id="btn-mode-toggle" title="本地/线上切换，默认本地">本地模型（默认）</button>
+    <button class="btn small" id="btn-overlay-top">字幕悬浮窗</button>
+    <button class="btn small" id="btn-share-top">一键分享</button>
+    <button class="btn small" id="btn-contact-top" title="点一下复制 QQ">联系作者</button>
+  </div>
+</header>
+<nav id="tabs" aria-label="主导航"></nav>
+<main id="pages">
+  <!-- 首页 -->
+  <section class="page" data-page="home">
+    <div class="card">
+      <h2>君语悦能做什么</h2>
+      <p class="hint">看生肉视频/玩视觉小说时：框住画面文字 OCR 翻译、听外语声音出中文字幕悬浮窗、复制文字一键翻译。本地模型默认开启，语音识别在本机跑（Vosk 英语/中文/日文三模型，首次下载明示大小）。</p>
+      <div class="grid grid-4" id="home-features"></div>
+    </div>
+    <div class="card">
+      <h2>当前状态</h2>
+      <div id="home-status" class="status-lines">读取中…</div>
+      <div class="grid grid-4">
+        <button class="btn" data-goto="text">去文本翻译</button>
+        <button class="btn" data-goto="ocr">去 OCR 识别</button>
+        <button class="btn" data-goto="voice">去语音字幕</button>
+        <button class="btn" data-goto="settings">去设置</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>快捷键（真生效）</h2>
+      <div id="home-shortcuts"></div>
+    </div>
+  </section>
+
+  <!-- 文本翻译 -->
+  <section class="page" data-page="text">
+    <div class="card">
+      <div class="lang-row">
+        <label>从 <select id="from-lang"></select></label>
+        <button class="btn small" id="btn-swap-lang">⇄ 互换</button>
+        <label>到 <select id="to-lang"></select></label>
+        <span class="hint" id="text-mode-hint"></span>
+      </div>
+      <textarea id="input-text" rows="6" placeholder="粘贴要翻译的文字（Ctrl+Enter 立即翻译）"></textarea>
+      <div class="grid grid-4">
+        <button class="btn primary" id="btn-translate">翻译</button>
+        <button class="btn" id="btn-paste">粘贴剪贴板</button>
+        <button class="btn" id="btn-clear-input">清空</button>
+        <button class="btn" id="btn-speak-original">朗读原文</button>
+      </div>
+      <textarea id="output-text" rows="6" readonly placeholder="译文在这里"></textarea>
+      <div class="hint" id="translate-engine"></div>
+      <div class="grid grid-4">
+        <button class="btn" id="btn-copy-output">复制译文</button>
+        <button class="btn" id="btn-speak-output">朗读译文</button>
+        <button class="btn" id="btn-favorite-output">⭐ 收藏这句</button>
+        <button class="btn" id="btn-output-overlay">发到字幕悬浮窗</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- OCR -->
+  <section class="page" data-page="ocr">
+    <div class="card">
+      <h2>OCR 识别（本地 Tesseract）</h2>
+      <p class="hint">截屏框选最常用：按 Ctrl+Alt+O 或点下面按钮，拖框住文字区域松手即识别+翻译。首次识别会下载语言数据（每种约 2–15MB，带进度），之后离线可用。描边字/花纹背景容易错，框紧纯文字区最准。</p>
+      <div class="grid grid-4">
+        <button class="btn primary" id="btn-ocr-region">截屏框选识别</button>
+        <button class="btn" id="btn-ocr-full">全屏识别</button>
+        <button class="btn" id="btn-ocr-file">选图片识别</button>
+        <button class="btn" id="btn-ocr-paste">粘贴图片识别</button>
+      </div>
+      <div class="progress-wrap" id="ocr-progress-wrap" hidden><div class="progress" id="ocr-progress"></div></div>
+      <div class="hint" id="ocr-status"></div>
+      <img id="ocr-preview" alt="OCR 图片预览" hidden>
+      <textarea id="ocr-text" rows="5" placeholder="识别出的原文"></textarea>
+      <textarea id="ocr-translated" rows="5" readonly placeholder="译文"></textarea>
+      <div class="grid grid-4">
+        <button class="btn" id="btn-ocr-translate">翻译识别结果</button>
+        <button class="btn" id="btn-ocr-copy">复制原文</button>
+        <button class="btn" id="btn-ocr-favorite">⭐ 收藏</button>
+        <button class="btn" id="btn-ocr-overlay">发到字幕悬浮窗</button>
+      </div>
+      <label class="field">OCR 语言
+        <select id="ocr-langs">
+          <option value="chi_sim+eng">中文+英文</option>
+          <option value="chi_sim+eng+jpn">中文+英文+日文</option>
+          <option value="eng+jpn">英文+日文</option>
+          <option value="chi_sim+eng+jpn+kor">中文+英文+日文+韩文</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- 语音字幕 -->
+  <section class="page" data-page="voice">
+    <div class="card">
+      <h2>语音字幕（没字幕只有外语声音）</h2>
+      <p class="hint">本地 Vosk 离线识别（英语/中文/日文），原文逐句识别、自动翻译、字幕悬浮窗显示，断网也能用。识别语言跟随文本页「从」语言（自动检测时按英语听；看日语视频先在文本页选日语）。麦克风模式要声音外放（戴耳机听不到）；系统声音模式走 Windows 回环采集电脑播放的声音，未经真机验证，失败请切回麦克风。</p>
+      <div class="grid grid-3">
+        <label class="field">声音来源
+          <select id="voice-source">
+            <option value="mic">麦克风（外放听声）</option>
+            <option value="system">系统声音（Windows 回环）</option>
+          </select>
+        </label>
+        <button class="btn primary" id="btn-voice-start">开始语音字幕</button>
+        <button class="btn" id="btn-voice-stop" disabled>停止</button>
+      </div>
+      <div class="meter-wrap"><div class="meter" id="voice-meter"></div></div>
+      <div class="hint" id="voice-status">未开始</div>
+      <div id="voice-lines" class="voice-lines"></div>
+      <div class="grid grid-3">
+        <button class="btn" id="btn-voice-overlay">字幕悬浮窗开关</button>
+        <button class="btn" id="btn-voice-clear">清空字幕记录</button>
+        <button class="btn" data-goto="text">去选识别语言</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>离线语音模型管理</h2>
+      <p class="hint" id="model-status">读取中…</p>
+      <div class="progress-wrap" id="model-progress-wrap" hidden><div class="progress" id="model-progress"></div></div>
+      <div class="hint" id="model-progress-text"></div>
+      <div class="grid grid-2">
+        <button class="btn" data-model="vosk-model-en-us-0.22-lgraph">下载英语精准 125MB</button>
+        <button class="btn" data-model="vosk-model-small-en-us-0.15">下载英语轻量 40MB</button>
+        <button class="btn" data-model="vosk-model-small-cn-0.22">下载中文 42MB</button>
+        <button class="btn" data-model="vosk-model-small-ja-0.22">下载日文 48MB</button>
+        <button class="btn" id="btn-model-import">导入模型 zip</button>
+        <button class="btn" id="btn-model-test">测试识别（加载模型）</button>
+      </div>
+      <div class="grid grid-1"><button class="btn danger" id="btn-model-delete">删除全部模型（释放空间）</button></div>
+      <p class="hint">模型来自官方 alphacephei.com/vosk/models，下载可断点续传、SHA-256 校验，坏文件不装。三模型全下约 255MB，远在 3GB 预算内。Setup 不塞模型，所以安装包小，首次用哪个语言下哪个。</p>
+    </div>
+  </section>
+
+  <!-- 历史收藏 -->
+  <section class="page" data-page="history">
+    <div class="card">
+      <h2>历史收藏</h2>
+      <div class="grid grid-4">
+        <button class="btn" id="btn-history-refresh">刷新</button>
+        <button class="btn" id="btn-history-anki">导出 Anki CSV</button>
+        <button class="btn" id="btn-history-clear-normal">清空非收藏</button>
+        <button class="btn danger" id="btn-history-clear-all">清空全部</button>
+      </div>
+      <label class="field">搜索 <input id="history-search" type="search" placeholder="搜原文或译文"></label>
+      <label class="check"><input type="checkbox" id="history-fav-only"> 只看收藏 ⭐</label>
+      <div id="history-list"></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="page" data-page="settings">
+    <div class="card">
+      <h2>翻译模式</h2>
+      <div class="grid grid-2">
+        <button class="btn" id="btn-mode-local">本地模型（默认）</button>
+        <button class="btn" id="btn-mode-online">线上模型</button>
+      </div>
+      <p class="hint" id="mode-desc"></p>
+      <label class="field">线上引擎
+        <select id="engine-select">
+          <option value="free">免费引擎（Google/MyMemory，无需 Key，有额度）</option>
+          <option value="llm">大模型 API（自备 Key，可能收费）</option>
+        </select>
+      </label>
+      <label class="field">大模型 API 地址 <input id="llm-base" type="text"></label>
+      <label class="field">大模型名称 <input id="llm-model" type="text"></label>
+      <label class="field">大模型 API Key <input id="llm-key" type="password" placeholder="只存本机，不上传"></label>
+      <label class="field">本机大模型地址（Ollama 等） <input id="local-llm-base" type="text"></label>
+      <label class="field">本机大模型名称（填了才启用，如 qwen2.5:7b） <input id="local-llm-model" type="text"></label>
+      <div class="grid grid-2">
+        <button class="btn primary" id="btn-save-engine">保存引擎设置</button>
+        <button class="btn" id="btn-test-engine">测试翻译一句</button>
+      </div>
+      <div class="hint" id="engine-test-result"></div>
+    </div>
+    <div class="card">
+      <h2>按钮颜色（12 种）</h2>
+      <div class="grid grid-4" id="color-grid"></div>
+      <h2>点击音效（12 种，点一种立即试听）</h2>
+      <div class="grid grid-4" id="sound-grid"></div>
+      <label class="check"><input type="checkbox" id="sound-on"> 开启点击音效</label>
+    </div>
+    <div class="card">
+      <h2>字幕悬浮窗</h2>
+      <label class="field">字号 <span id="font-size-val"></span>
+        <input id="subtitle-font" type="range" min="16" max="56" step="1"></label>
+      <label class="field">背景不透明度 <span id="opacity-val"></span>
+        <input id="subtitle-opacity" type="range" min="0.2" max="1" step="0.02"></label>
+      <label class="check"><input type="checkbox" id="subtitle-original"> 显示原文行</label>
+      <label class="check"><input type="checkbox" id="subtitle-clickthrough"> 鼠标穿透（字幕不挡点击，开启后不能拖动）</label>
+      <div class="grid grid-2">
+        <button class="btn" id="btn-subtitle-preview">预览字幕窗</button>
+        <button class="btn" id="btn-subtitle-toggle">字幕窗开关</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>通用</h2>
+      <label class="check"><input type="checkbox" id="autostart"> 开机自启君语悦</label>
+      <div class="grid grid-2">
+        <button class="btn" data-goto="api">API 与 MCP 设置</button>
+        <button class="btn" data-goto="help">帮助与教程</button>
+      </div>
+      <p class="hint" id="app-info"></p>
+    </div>
+  </section>
+
+  <!-- API 与 MCP -->
+  <section class="page" data-page="api">
+    <div class="card">
+      <h2>API 与 MCP（给别的软件 / Agent 调用）</h2>
+      <p class="hint">默认关闭（安全优先）。打开后局域网地址可调用，全部接口要 Token。只在局域网，不做公网穿透；调用方和这台电脑要在同一 WiFi/网线网络。限流每 IP 每分钟 120 次，请求体上限 10MB。</p>
+      <div class="grid grid-2">
+        <button class="btn primary" id="btn-api-toggle">开启 API/MCP 服务</button>
+        <button class="btn" id="btn-api-refresh">刷新状态</button>
+      </div>
+      <div class="status-lines" id="api-status">读取中…</div>
+      <label class="field">Token（别发给外人，泄露就重置）
+        <input id="api-token" type="text" readonly></label>
+      <div class="grid grid-3">
+        <button class="btn" id="btn-api-copy-token">复制 Token</button>
+        <button class="btn" id="btn-api-reset-token">重置 Token</button>
+        <button class="btn" id="btn-api-copy-mcp">复制 MCP 配置</button>
+      </div>
+      <h3>REST 接口</h3>
+      <pre class="code" id="api-rest-doc"></pre>
+      <h3>MCP 工具</h3>
+      <pre class="code">POST /mcp（Streamable HTTP 无状态，JSON-RPC 2.0，协议 2025-03-26）
+工具 4 个：translate_text(text,from,to,engine)
+          ocr_image(image_base64,translate,from,to,engine)
+          list_models() / health()
+支持 initialize、ping、tools/list、tools/call、notifications/initialized</pre>
+      <div class="grid grid-2">
+        <button class="btn" id="btn-api-test-health">本机测试 /health</button>
+        <button class="btn" id="btn-api-copy-curl">复制 curl 示例</button>
+      </div>
+      <div class="hint" id="api-test-result"></div>
+    </div>
+  </section>
+
+  <!-- 帮助 -->
+  <section class="page" data-page="help">
+    <div class="card">
+      <h2>使用教程（PC 版）</h2>
+      <div class="help-text">
+        <p><b>最简单的用法三步：</b>① 文本页选好语言；② 复制外文按 Ctrl+Alt+T，或截屏框选按 Ctrl+Alt+O；③ 好句子点 ⭐ 收藏，历史页导出 Anki 背单词。</p>
+        <p><b>看没字幕的外语视频：</b>文本页「从」选好语言 → 语音页下载对应离线模型（英语精准 125MB/中文 42MB/日文 48MB）→ 开始语音字幕 → 切到视频外放调大，字幕悬浮窗逐句出中文。戴耳机时麦克风听不到，请用系统声音模式或外放。</p>
+        <p><b>本地/线上：</b>默认本地。语音识别始终本机 Vosk 离线；文本翻译本地模式先查离线词典、再用本机大模型（设置里填 Ollama 等）、最后免费线上引擎兜底，结果会写明实际引擎。PC 没有安卓 ML Kit 离线翻译，不装本机大模型时纯离线只能译词典收录的短句——如实说明，不冒充。</p>
+        <p><b>OCR：</b>本地 Tesseract 识别，首次下载语言数据后离线可用；框紧纯文字区最准，描边字/花纹容易错。</p>
+        <p><b>翻译要钱吗：</b>本体免费。免费引擎有额度；大模型 API 需自备 Key 可能收费，文本会发往该引擎服务器，介意隐私用本地。</p>
+        <p><b>历史记录存哪：</b>只存本机用户数据目录，不上云；升级/卸载保留，清空在历史页。</p>
+      </div>
+      <h3>快捷键表</h3>
+      <div id="help-shortcuts"></div>
+      <h3>v1.0.8 更新内容（PC 版首版）</h3>
+      <div class="help-text">
+        <p>1. 新增 PC 安装版：Setup.exe 安装向导（选盘选目录/桌面快捷方式/可选开机自启/升级保留数据）+ 绿色版 zip。</p>
+        <p>2. 文本翻译：14 语言、本地（默认）/线上切换、免费引擎+大模型 API+本机大模型、朗读/收藏/复制。</p>
+        <p>3. OCR：截屏框选/全屏/选图/粘贴图片，本地 Tesseract 识别后自动翻译。</p>
+        <p>4. 语音字幕悬浮窗置顶：麦克风/系统声音采集 + Vosk 本地识别，英/中/日三模型首次下载（大小/进度/校验明示）。</p>
+        <p>5. API+MCP 服务同安卓规格：端口 18765、Token 鉴权、默认关，REST 5 接口 + MCP 4 工具。</p>
+        <p>6. 12 按钮颜色、12 点击音效、全局+窗口快捷键、历史收藏+Anki 导出、一键分享 13 平台、托盘菜单。</p>
+      </div>
+      <div class="grid grid-3">
+        <button class="btn" id="btn-help-share">一键分享</button>
+        <button class="btn" id="btn-help-export">导出使用教程</button>
+        <button class="btn" id="btn-contact" title="点一下复制 QQ">联系作者 QQ 710013903</button>
+      </div>
+      <p class="hint">联系作者按钮另有隐藏入口：鼠标三连右键（或双指三连点）打开开发者文档。</p>
+    </div>
+  </section>
+
+  <!-- 开发者文档（隐藏页） -->
+  <section class="page" data-page="dev">
+    <div class="card">
+      <h2>开发者文档</h2>
+      <div class="help-text" id="dev-doc"></div>
+      <div class="grid grid-3">
+        <button class="btn" id="btn-dev-export-txt">导出 TXT</button>
+        <button class="btn" id="btn-dev-export-md">导出 Markdown</button>
+        <button class="btn" id="btn-dev-share">一键分享</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="share-modal" class="modal" hidden>
+  <div class="modal-box">
+    <h2>一键分享</h2>
+    <p class="hint">PC 网页端各平台没有个人发布 API：点平台会复制文案并打开对应发布页，粘贴即可；网盘类请在网盘里手动上传文件。诚实标注，不假装一键直发。</p>
+    <textarea id="share-text" rows="4"></textarea>
+    <div class="grid grid-3" id="share-grid"></div>
+    <div class="grid grid-3">
+      <button class="btn" id="btn-share-copy">只复制文案</button>
+      <button class="btn" id="btn-share-export">导出文案文件</button>
+      <button class="btn" id="btn-share-close">关闭</button>
+    </div>
+    <div class="hint" id="share-note"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

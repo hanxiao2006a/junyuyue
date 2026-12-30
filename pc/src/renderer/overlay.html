@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>君语悦字幕</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  #box { -webkit-app-region: drag; height: 100%; box-sizing: border-box;
+    background: rgba(10, 12, 24, var(--opacity, 0.78)); border-radius: 14px;
+    border-top: 4px solid var(--accent, #6558D3); padding: 14px 20px;
+    display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  #original { color: #c9cede; font-size: calc(var(--font, 28px) * 0.62); line-height: 1.4;
+    text-align: center; word-break: break-word; }
+  #translated { color: #fff; font-size: var(--font, 28px); font-weight: 700;
+    line-height: 1.45; text-align: center; word-break: break-word;
+    text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<div id="box">
+  <div id="original"></div>
+  <div id="translated">君语悦字幕悬浮窗（可拖动）</div>
+</div>
+<script src="overlay.js"></script>
+</body>
+</html>
