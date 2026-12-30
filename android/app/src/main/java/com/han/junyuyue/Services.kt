@@ -38,9 +38,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -228,6 +225,9 @@ class CaptureService : Service() {
                 reader.surface, null, handler
             ) ?: throw IllegalStateException("虚拟显示创建失败")
             SubtitleBus.running = true
+            // v1.1.2 全文记录：从开始实时字幕起自动记录每一段
+            val st0 = Store(this)
+            TranscriptStore.start(this, "实时字幕", st0.fromLang, st0.toLang)
             schedule()
             START_NOT_STICKY
         } catch (e: Throwable) {
@@ -241,7 +241,9 @@ class CaptureService : Service() {
         }
     }
 
-    /** Real display size capped to 1280 wide: OCR only needs subtitle
+    /** Real display size capped to 1600 wide (v1.1.2 OCR accuracy:
+     *  1280 made subtitle glyphs too small to read reliably; 1600 is
+     *  still far below full-res OOM territory): OCR only needs subtitle
      *  region; full-res RGBA frames in fullscreen video OOM-crash. */
     private fun cappedDisplaySize(): Triple<Int, Int, Int> {
         val metrics = DisplayMetrics()
@@ -250,7 +252,7 @@ class CaptureService : Service() {
             .defaultDisplay.getRealMetrics(metrics)
         var w = metrics.widthPixels.coerceAtLeast(2)
         var h = metrics.heightPixels.coerceAtLeast(2)
-        val maxSide = 1280
+        val maxSide = 1600
         if (maxOf(w, h) > maxSide) {
             val scale = maxSide.toFloat() / maxOf(w, h)
             w = (w * scale).toInt().coerceAtLeast(2)
@@ -321,7 +323,7 @@ class CaptureService : Service() {
         handler.postDelayed({
             captureOnce()
             if (SubtitleBus.running) schedule()
-        }, 2500)
+        }, 1800)
     }
 
     private fun captureOnce() {
@@ -352,30 +354,39 @@ class CaptureService : Service() {
                 val safeTop = top.coerceIn(0, (image.height - 1).coerceAtLeast(0))
                 val safeH = cropH.coerceAtMost(image.height - safeTop).coerceAtLeast(1)
                 val cropped = Bitmap.createBitmap(bmp, 0, safeTop, image.width, safeH)
-                val recognizer = TextRecognition.getClient(
-                    ChineseTextRecognizerOptions.Builder().build()
-                )
-                recognizer.process(InputImage.fromBitmap(cropped, 0))
-                    .addOnSuccessListener { result ->
-                        val text = result.text.replace("\n", " ").trim()
-                        if (text.length >= 2 && text != lastText) {
-                            lastText = text
-                            io.execute {
-                                val translated = try {
-                                    Translator.translate(text, store.fromLang, store.toLang, store)
-                                } catch (e: Exception) {
-                                    "翻译失败：${e.message}"
-                                }
-                                val show = if (store.showOriginal) "$text\n$translated" else translated
-                                OverlayService.update(show)
-                                SubtitleBus.publish(text, translated)
-                                if (store.autoCopy) copyToClipboard(this, translated)
-                            }
-                        }
-                        busy = false
+                // v1.1.2 OCR accuracy: language-matched recognizer
+                // (Latin/Japanese/Chinese, auto votes), upscale +
+                // enhanced variants voted by confidence, noise lines
+                // filtered, text cleaned -- see OcrEngine.
+                val ocr = kotlinx.coroutines.runBlocking {
+                    OcrEngine.recognize(cropped, store.fromLang)
+                }
+                var text = ocr.text.replace("\n", " ").trim()
+                // Multi-frame merge: consecutive frames of the same
+                // subtitle often differ by a dropped/extra word; when
+                // very similar keep the more complete reading instead
+                // of flickering to the worse one.
+                if (text.length >= 2 && lastText.isNotEmpty() && text != lastText &&
+                    OcrEngine.similarity(text, lastText) > 0.75 &&
+                    text.count { it.isLetterOrDigit() } <
+                    lastText.count { it.isLetterOrDigit() }) {
+                    text = lastText
+                }
+                if (text.length >= 2 && text != lastText) {
+                    lastText = text
+                    val translated = try {
+                        Translator.translate(text, store.fromLang, store.toLang, store)
+                    } catch (e: Exception) {
+                        "翻译失败：${e.message}"
                     }
-                    .addOnFailureListener { busy = false }
-                    .addOnCompleteListener { recognizer.close() }
+                    val show = if (store.showOriginal) "$text\n$translated" else translated
+                    OverlayService.update(show)
+                    SubtitleBus.publish(text, translated)
+                    TranscriptStore.append(this, text, translated,
+                        store.fromLang, store.toLang)
+                    if (store.autoCopy) copyToClipboard(this, translated)
+                }
+                busy = false
             } catch (_: Throwable) {
                 busy = false
             } finally {
@@ -386,6 +397,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         SubtitleBus.running = false
+        TranscriptStore.finish(this)
         handler.removeCallbacksAndMessages(null)
         cleanupCapture()
         try { io.shutdownNow() } catch (_: Throwable) {}
@@ -482,6 +494,9 @@ class VoiceSubtitleService : Service() {
         if (active) return START_NOT_STICKY
         active = true
         VoiceBus.running = true
+        // v1.1.2 全文记录：从开始语音翻译起自动记录每一段
+        val st1 = Store(this)
+        TranscriptStore.start(this, "语音翻译", st1.fromLang, st1.toLang)
         startForegroundWithNotification()
         tts = TtsSpeaker(this)
         // 离线模型路线优先（默认）：模型已下载且语言有模型就走本机识别，
@@ -1097,6 +1112,7 @@ class VoiceSubtitleService : Service() {
             SubtitleBus.publish(text, translated)
             store.addHistory(
                 HistoryItem(text, translated, from, store.toLang, System.currentTimeMillis()))
+            TranscriptStore.append(this, text, translated, from, store.toLang)
             if (store.voiceAutoSpeak) {
                 // v1.0.9：走TtsSpeaker，失败原因显示到悬浮窗，不再静默无声
                 tts?.speak(translated, store.toLang) { ok, msg ->
@@ -1110,6 +1126,7 @@ class VoiceSubtitleService : Service() {
         active = false
         listening = false
         voskRunning = false
+        TranscriptStore.finish(this)
         // 先停录音让识别线程退出循环，线程 finally 里释放模型
         try { audioRecord?.stop() } catch (_: Exception) {}
         VoiceBus.running = false

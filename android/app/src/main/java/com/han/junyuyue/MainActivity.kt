@@ -41,9 +41,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import android.graphics.Matrix
+import android.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -233,6 +232,44 @@ fun LangPicker(label: String, code: String, includeAuto: Boolean, onPick: (Strin
     }
 }
 
+/**
+ * 语言互换 v1.1.2 修复（Han：点一下没办法互换）：旧版只在文本页、且源语言
+ * 是「自动检测」时点了什么都不发生。现三页（文本/字幕/语音）共用一行：
+ * 左源语言、中间⇄互换、右目标语言；自动检测时按输入文字识别出的语言
+ * （没输入按英语）与目标语言明确交换，结果同步界面与引擎（store）。
+ */
+fun swappedLangs(from: String, to: String, sampleText: String): Pair<String, String> {
+    if (from != "auto") return to to from
+    val detected = if (sampleText.isNotBlank()) Translator.detectLang(sampleText) else "en"
+    return if (detected == to) {
+        // 识别语言与目标相同：目标切到另一种常用语言，避免换完还是同语言
+        to to if (to == "zh-CN") "en" else "zh-CN"
+    } else to to detected
+}
+
+@Composable
+fun LangSwapRow(fromLang: String, toLang: String, sampleText: String = "",
+                onChange: (String, String) -> Unit, onSwapped: (String) -> Unit = {}) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            LangPicker("从", fromLang, true) { onChange(it, toLang) }
+        }
+        Button(onClick = {
+            val (f, t) = swappedLangs(fromLang, toLang, sampleText)
+            onChange(f, t)
+            onSwapped("已互换：${Langs.byCode(f).name} → ${Langs.byCode(t).name}")
+        }, modifier = Modifier.height(56.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = UiState.buttonColor),
+            contentPadding = PaddingValues(horizontal = 10.dp)) {
+            Text("⇄互换", fontSize = 14.sp, maxLines = 1)
+        }
+        Box(Modifier.weight(1f)) {
+            LangPicker("到", toLang, false) { onChange(fromLang, it) }
+        }
+    }
+}
+
 @Composable
 fun App(sharedText: String) {
     val ctx = LocalContext.current
@@ -345,23 +382,20 @@ fun App(sharedText: String) {
                 )
                 1 -> {
                     SectionCard("文本翻译") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) {
-                                LangPicker("从", fromLang, true) { fromLang = it; store.fromLang = it }
-                            }
-                            Box(Modifier.weight(1f)) {
-                                LangPicker("到", toLang, false) { toLang = it; store.toLang = it }
-                            }
-                        }
-                        EqualButtons(listOf("⇄ 互换语言", "粘贴剪贴板")) { i ->
-                            if (i == 0 && fromLang != "auto") {
-                                val t = fromLang; fromLang = toLang; toLang = t
-                                store.fromLang = fromLang; store.toLang = toLang
-                            } else if (i == 1) {
-                                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as android.content.ClipboardManager
-                                input = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
-                            }
+                        LangSwapRow(fromLang, toLang, input,
+                            onChange = { f, t ->
+                                fromLang = f; toLang = t
+                                store.fromLang = f; store.toLang = t
+                            },
+                            onSwapped = { msg ->
+                                // 互换时原文译文也对调，方便反向再翻
+                                val tmp = input; input = output; output = tmp
+                                status = msg
+                            })
+                        EqualButtons(listOf("粘贴剪贴板")) {
+                            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            input = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
                         }
                         OutlinedTextField(
                             input, { input = it }, Modifier.fillMaxWidth().height(140.dp),
@@ -383,14 +417,24 @@ fun App(sharedText: String) {
                                     2 -> showShare = true
                                 }
                             }
+                            ExportButtons("文本翻译", "君语悦文本翻译导出", makeSections = {
+                                listOf("原文（${Langs.byCode(fromLang).name}）" to input,
+                                    "译文（${Langs.byCode(toLang).name}）" to output)
+                            }, onStatus = { status = it })
                         }
                     }
+                    FileImportCard(store, fromLang, toLang,
+                        speak = { text, code -> speak(text, code) },
+                        onStatus = { status = it })
                 }
                 2 -> OcrTab(store, fromLang, toLang,
                     onText = { input = it; tab = 1; status = "OCR文字已填入文本页，点翻译" },
                     onStatus = { status = it })
-                3 -> SubtitleTab(store, onStatus = { status = it })
+                3 -> SubtitleTab(store, fromLang, toLang,
+                    onLang = { f, t -> fromLang = f; toLang = t; store.fromLang = f; store.toLang = t },
+                    onStatus = { status = it })
                 4 -> VoiceTab(store, fromLang, toLang,
+                    onLang = { f, t -> fromLang = f; toLang = t; store.fromLang = f; store.toLang = t },
                     onResult = { src, dst -> input = src; output = dst; historyVersion++ },
                     onStatus = { status = it },
                     speak = { speak(it, toLang) })
@@ -463,7 +507,9 @@ fun App(sharedText: String) {
             title = { Text("开发者文档") },
             text = {
                 Text(
-                    "君语悦 v1.1.1（2026-12-30）\n" +
+                    "君语悦 v1.1.3（2026-12-30）\n" +
+                    "更新：一键导入文件翻译朗读（文本页下方：TXT/Markdown/Word(.docx)/Excel(.xlsx)/PDF 本地真解析提取文字不上传，分段翻译带进度、朗读原文/译文、一键导出Word真.docx/TXT分享或保存；扫描件PDF无文字层提示逐页OCR识别后再翻译；旧版.doc/.xls提示另存为新格式）；\n" +
+                    "更新：OCR识别准确率提升（旧版所有OCR都只用中文模型读英文/日文字幕、原图直入不放大不增强、识别结果不清理；新版按源语言选模型：英语等拉丁语用拉丁模型、日语用日文模型、中文用中文模型、自动检测双模型投票，原图放大与灰度对比度锐化增强图双变体按置信度投票，低置信噪声行过滤，文字清理去杂符号，实时字幕采集限宽1280→1600、多帧合并选更完整一句、相册照片按EXIF方向摆正再识别）；全文记录（实时字幕/语音翻译从开始到结束自动记录每一段，时间戳+原文+译文；历史→全文记录点开看完整记录，全文/分段切换，全文与分段都可一键导出Word真.docx/TXT，分享或保存到文件）；语言互换修复（文本/字幕/语音三页互换按钮真交换源/目标语言并同步界面引擎，自动检测时按已识别/默认语言明确交换）；四页一键导出（文本页原文+译文、OCR页识别文字+译文、字幕/语音页最近一次记录全文/分段切换，均可分享/保存Word真.docx与TXT）；\n" +
                     "更新：修复录屏选整个屏幕闪退（安卓14+必须先注册录屏回调再建虚拟显示、全屏整屏高清帧内存过大、旋转全屏尺寸不更新；新版顺序改为前台服务→录屏会话→注册回调→限宽1280建虚拟显示，全屏切换自动适配尺寸，失败在悬浮窗报原因不闪退）；\n" +
                     "更新：Gemma模型打包进APK（构建时从免Token镜像源下载校验放入assets，首次使用自动解压，开箱即用不用下载不用Token；APK因此增大约529MB）；下载修复改多源自动切换（默认免Token镜像源→官方源带Token，进度显示当前源，下载后校验完整大小）；\n" +
                     "更新：朗读在线兜底（手机没装TTS引擎/初始化失败状态码-1/缺中英日语言包时自动切在线朗读Google免费语音，中英日测试按钮与原文译文朗读全覆盖，设置→朗读标注当前朗读方式，保留打开系统TTS设置）；线上免费按钮标注Google免费翻译（免Key）/MyMemory免费翻译（免Key）；\n" +
@@ -483,7 +529,7 @@ fun App(sharedText: String) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    copyToClipboard(ctx, "君语悦 v1.1.1 开发者文档：见App内说明，作者QQ 710013903")
+                    copyToClipboard(ctx, "君语悦 v1.1.3 开发者文档：见App内说明，作者QQ 710013903")
                     showDev = false
                 }) { Text("复制导出") }
             },
@@ -517,6 +563,188 @@ fun HomeTab(onGo: (Int) -> Unit, onContact: () -> Unit) {
     }
 }
 
+/**
+ * 一键导入文件 v1.1.3（Han：TXT/Word/Excel/PDF/Markdown 一键导入
+ * 并翻译朗读）：本地真解析提取文字→分段翻译→朗读原文/译文→
+ * 一键导出 Word/TXT。扫描件 PDF 无文字层时逐页渲染走 OCR。
+ */
+@Composable
+fun FileImportCard(store: Store, fromLang: String, toLang: String,
+                   speak: (String, String) -> Unit,
+                   onStatus: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var doc by remember { mutableStateOf<ImportedDoc?>(null) }
+    var docUri by remember { mutableStateOf<Uri?>(null) }
+    var translated by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun fileNameOf(uri: Uri): String {
+        var name = "导入文件"
+        try {
+            ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) name = c.getString(idx) ?: name
+            }
+        } catch (e: Exception) { /* 取不到名字用默认 */ }
+        return name
+    }
+
+    val pickFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; translated = ""
+        onStatus("导入解析中…")
+        scope.launch {
+            try {
+                val name = fileNameOf(uri)
+                val parsed = withContext(Dispatchers.IO) {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw Exception("打不开这个文件，换一个位置的文件试试")
+                    if (bytes.size > 50 * 1024 * 1024)
+                        throw Exception("文件太大（${bytes.size / 1024 / 1024}MB），上限50MB")
+                    FileImport.parse(name, bytes)
+                }
+                doc = parsed; docUri = uri
+                onStatus(
+                    if (parsed.paragraphs.isEmpty()) parsed.note
+                    else "已导入 ${parsed.name}：${parsed.paragraphs.size}段，" +
+                        "${parsed.charCount}字。点「分段翻译」或「朗读原文」")
+            } catch (e: Exception) {
+                doc = null
+                onStatus("导入失败：${e.message}")
+            } finally { busy = false }
+        }
+    }
+
+    fun translateDoc() {
+        val d = doc ?: return
+        if (d.paragraphs.isEmpty()) { onStatus(d.note.ifEmpty { "先导入有文字的文件" }); return }
+        busy = true
+        scope.launch {
+            try {
+                val chunks = FileImport.chunkParagraphs(d.paragraphs)
+                val out = StringBuilder()
+                chunks.forEachIndexed { i, chunk ->
+                    onStatus("分段翻译中 ${i + 1}/${chunks.size}…")
+                    val r = withContext(Dispatchers.IO) {
+                        try {
+                            Translator.translate(chunk, fromLang, toLang, store)
+                        } catch (e: Exception) {
+                            "【第${i + 1}段翻译失败：${e.message}】\n$chunk"
+                        }
+                    }
+                    if (out.isNotEmpty()) out.append("\n")
+                    out.append(r)
+                    translated = out.toString()
+                }
+                onStatus("文件翻译完成（${chunks.size}段），可朗读译文或一键导出")
+                store.addHistory(HistoryItem(
+                    d.fullText.take(500), translated.take(500),
+                    fromLang, toLang, System.currentTimeMillis()))
+            } catch (e: Exception) {
+                onStatus("文件翻译失败：${e.message}")
+            } finally { busy = false }
+        }
+    }
+
+    fun ocrScannedPdf() {
+        val d = doc ?: return
+        val uri = docUri ?: return
+        busy = true
+        onStatus("扫描件OCR逐页识别中…")
+        scope.launch {
+            try {
+                val paras = withContext(Dispatchers.IO) {
+                    val pfd = ctx.contentResolver.openFileDescriptor(uri, "r")
+                        ?: throw Exception("打不开这个 PDF")
+                    val renderer = android.graphics.pdf.PdfRenderer(pfd)
+                    val list = mutableListOf<String>()
+                    try {
+                        val pages = minOf(renderer.pageCount, 50)
+                        for (i in 0 until pages) {
+                            val page = renderer.openPage(i)
+                            val w = 1600
+                            val h = (w.toFloat() * page.height / page.width).toInt()
+                                .coerceIn(400, 3200)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null,
+                                android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            val r = OcrEngine.recognize(bmp, fromLang)
+                            bmp.recycle()
+                            if (r.text.isNotBlank()) list.addAll(
+                                FileImport.splitParagraphs(r.text))
+                            withContext(Dispatchers.Main) {
+                                onStatus("扫描件OCR识别中 ${i + 1}/$pages 页…")
+                            }
+                        }
+                        if (renderer.pageCount > 50)
+                            list.add("（共${renderer.pageCount}页，只识别前50页）")
+                    } finally {
+                        renderer.close(); pfd.close()
+                    }
+                    list
+                }
+                if (paras.isEmpty())
+                    onStatus("OCR没识别到文字，扫描太模糊，换清晰版 PDF 试试")
+                else {
+                    doc = d.copy(paragraphs = paras, note = "")
+                    onStatus("OCR完成：${paras.size}段。点「分段翻译」或「朗读原文」")
+                }
+            } catch (e: Exception) {
+                onStatus("扫描件OCR失败：${e.message}")
+            } finally { busy = false }
+        }
+    }
+
+    SectionCard("一键导入文件翻译朗读") {
+        Text("支持 TXT / Markdown / Word(.docx) / Excel(.xlsx) / PDF，本地解析不上传。" +
+            "导入后分段翻译、朗读原文/译文、一键导出 Word/TXT。" +
+            "扫描件 PDF 没文字层会提示逐页 OCR。",
+            fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
+        EqualButtons(listOf("一键导入文件")) {
+            if (!busy) pickFile.launch(arrayOf("*/*"))
+        }
+        doc?.let { d ->
+            Text("${d.name}（${d.format}，${d.paragraphs.size}段，${d.charCount}字）",
+                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (d.note.isNotEmpty())
+                Text(d.note, fontSize = 13.sp, color = Color(0xFFB26A00), lineHeight = 20.sp)
+            if (d.paragraphs.isNotEmpty()) {
+                Text(d.fullText.take(2000) +
+                    if (d.charCount > 2000) "\n…（共${d.charCount}字，只预览前2000字）" else "",
+                    fontSize = 14.sp, lineHeight = 22.sp)
+                EqualButtons(listOf("分段翻译", "朗读原文"), 0) { i ->
+                    if (!busy) {
+                        if (i == 0) translateDoc()
+                        else speak(d.fullText,
+                            if (fromLang == "auto")
+                                Translator.detectLang(d.fullText) else fromLang)
+                    }
+                }
+            } else if (d.format == "pdf") {
+                EqualButtons(listOf("扫描件OCR识别"), 0) { if (!busy) ocrScannedPdf() }
+            }
+            if (translated.isNotEmpty()) {
+                Text(translated.take(2000) +
+                    if (translated.length > 2000) "\n…（译文共${translated.length}字，只预览前2000字）" else "",
+                    fontSize = store.fontSize.sp, lineHeight = 24.sp)
+                EqualButtons(listOf("朗读译文", "复制译文")) { i ->
+                    if (i == 0) speak(translated, toLang)
+                    else { copyToClipboard(ctx, translated); onStatus("文件译文已复制") }
+                }
+                ExportButtons("文件翻译", "君语悦文件翻译导出-${d.name}", makeSections = {
+                    listOf("原文（${d.name}）" to d.fullText,
+                        "译文（${Langs.byCode(toLang).name}）" to translated)
+                }, onStatus = onStatus)
+            }
+        }
+    }
+}
+
 @Composable
 fun OcrTab(store: Store, fromLang: String, toLang: String,
            onText: (String) -> Unit, onStatus: (String) -> Unit) {
@@ -526,14 +754,26 @@ fun OcrTab(store: Store, fromLang: String, toLang: String,
     val scope = rememberCoroutineScope()
 
     fun recognize(bmp: Bitmap) {
+        // v1.1.2 OCR accuracy: language-matched model (Latin/Japanese/
+        // Chinese, auto votes both), upscale + enhanced variants voted
+        // by confidence, noise filtered, text cleaned (OcrEngine).
         onStatus("OCR识别中…")
-        val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
-        recognizer.process(InputImage.fromBitmap(bmp, 0))
-            .addOnSuccessListener {
-                ocrText = it.text
-                onStatus(if (it.text.isBlank()) "没识别到文字，换一张清晰图" else "OCR完成")
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.Default) {
+                    OcrEngine.recognize(bmp, fromLang)
+                }
+                ocrText = r.text
+                onStatus(
+                    if (r.text.isBlank()) "没识别到文字，换一张清晰图，或把源语言选对再试"
+                    else "OCR完成（${r.engine}" +
+                        (if (r.confidence > 0f)
+                            "，置信度${(r.confidence * 100).toInt()}%" else "") + "）"
+                )
+            } catch (e: Exception) {
+                onStatus("OCR失败：${e.message}")
             }
-            .addOnFailureListener { onStatus("OCR失败：${it.message}") }
+        }
     }
 
     val pickImage = rememberLauncherForActivityResult(
@@ -542,8 +782,26 @@ fun OcrTab(store: Store, fromLang: String, toLang: String,
         if (uri != null) {
             try {
                 val stream = ctx.contentResolver.openInputStream(uri)
-                val bmp = BitmapFactory.decodeStream(stream)
+                var bmp = BitmapFactory.decodeStream(stream)
                 stream?.close()
+                // Honour EXIF orientation: phone photos are often stored
+                // sideways; OCR on a rotated image reads garbage.
+                try {
+                    val exifStream = ctx.contentResolver.openInputStream(uri)
+                    val exif = exifStream?.let { ExifInterface(it) }
+                    exifStream?.close()
+                    val deg = when (exif?.getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                    if (bmp != null && deg != 0f) {
+                        val m = Matrix().apply { postRotate(deg) }
+                        bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                    }
+                } catch (_: Exception) { }
                 if (bmp != null) recognize(bmp) else onStatus("图片读取失败")
             } catch (e: Exception) {
                 onStatus("图片读取失败：${e.message}")
@@ -584,12 +842,17 @@ fun OcrTab(store: Store, fromLang: String, toLang: String,
                 Text(translated, fontSize = store.fontSize.sp, lineHeight = 26.sp)
                 EqualButtons(listOf("复制译文")) { copyToClipboard(ctx, translated) }
             }
+            ExportButtons("OCR翻译", "君语悦OCR翻译导出", makeSections = {
+                listOf("识别文字（${Langs.byCode(fromLang).name}）" to ocrText,
+                    "译文（${Langs.byCode(toLang).name}）" to translated)
+            }, onStatus = onStatus)
         }
     }
 }
 
 @Composable
-fun SubtitleTab(store: Store, onStatus: (String) -> Unit) {
+fun SubtitleTab(store: Store, fromLang: String, toLang: String,
+                onLang: (String, String) -> Unit, onStatus: (String) -> Unit) {
     val ctx = LocalContext.current
     var top by remember { mutableStateOf(store.regionTop.toFloat()) }
     var bottom by remember { mutableStateOf(store.regionBottom.toFloat()) }
@@ -632,6 +895,8 @@ fun SubtitleTab(store: Store, onStatus: (String) -> Unit) {
                 "区域太小会漏字，太大识别慢，默认下方70%–95%适合电影字幕。",
             fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp
         )
+        LangSwapRow(fromLang, toLang, liveOriginal,
+            onChange = onLang, onSwapped = { onStatus(it + "（下一次识别起生效）") })
         Text("区域上沿：${top.toInt()}%")
         Slider(top, { top = it; store.regionTop = it.toInt() }, valueRange = 0f..95f)
         Text("区域下沿：${bottom.toInt()}%")
@@ -676,11 +941,14 @@ fun SubtitleTab(store: Store, onStatus: (String) -> Unit) {
             Text("原文：$liveOriginal", fontSize = 14.sp, color = Color(0xFF666677))
             Text(liveTranslated, fontSize = store.fontSize.sp, lineHeight = 26.sp)
         }
+        SessionExportButtons("实时字幕", liveOriginal, liveTranslated,
+            fromLang, toLang, onStatus)
     }
 }
 
 @Composable
 fun VoiceTab(store: Store, fromLang: String, toLang: String,
+             onLang: (String, String) -> Unit,
              onResult: (String, String) -> Unit, onStatus: (String) -> Unit,
              speak: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -742,6 +1010,9 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
                 "本地不理想可切线上模型。小窗播放时系统可能压低媒体音量，建议全屏+外放调大。",
             fontSize = 14.sp, color = Color(0xFF666677), lineHeight = 22.sp
         )
+        LangSwapRow(fromLang, toLang, heard,
+            onChange = onLang,
+            onSwapped = { onStatus(it + "（识别语言下次开始生效，译文语言立即生效）") })
         Text("模型选择", fontSize = 15.sp, fontWeight = FontWeight.Bold)
         EqualButtons(listOf("本地模型（默认）", "线上模型（选模型）"),
             if (modelMode == "local") 0 else 1) { i ->
@@ -883,6 +1154,8 @@ fun VoiceTab(store: Store, fromLang: String, toLang: String,
                 if (i == 0) speak(translated) else copyToClipboard(ctx, translated)
             }
         }
+        SessionExportButtons("语音翻译", heard, translated,
+            fromLang, toLang, onStatus)
     }
 }
 
@@ -893,6 +1166,50 @@ fun HistoryTab(store: Store, version: Int, onPick: (HistoryItem) -> Unit,
     var onlyFav by remember { mutableStateOf(false) }
     val list = remember(version, onlyFav) {
         store.history().filter { !onlyFav || it.fav }
+    }
+    // v1.1.2 全文记录：会话列表 + 详情（全文/分段切换 + Word/TXT 导出）
+    var transcriptVersion by remember { mutableStateOf(0) }
+    val sessions = remember(version, transcriptVersion) { TranscriptStore.list(ctx) }
+    var openSessionId by remember { mutableStateOf(0L) }
+    val openSession = sessions.firstOrNull { it.id == openSessionId }
+    if (openSession != null) {
+        TranscriptDetail(openSession,
+            onBack = { openSessionId = 0L },
+            onDelete = {
+                TranscriptStore.delete(ctx, openSession.id)
+                openSessionId = 0L; transcriptVersion++
+                onStatus("这条全文记录已删除")
+            },
+            onStatus = onStatus)
+        return
+    }
+    SectionCard("全文记录（${sessions.size}次）") {
+        Text("实时字幕/语音翻译从开始到结束自动记录：点一次看完整记录，" +
+            "全文和分段都能一键导出 Word / TXT。" +
+            if (TranscriptStore.isRecording()) "（正在记录中…）" else "",
+            fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
+        if (sessions.isEmpty())
+            Text("还没有全文记录：开始一次实时字幕或语音翻译，结束后这里就有完整记录。",
+                color = Color(0xFF777788), fontSize = 14.sp)
+        sessions.take(20).forEach { ses ->
+            val fmt2 = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
+            Card(Modifier.fillMaxWidth().clickable { openSessionId = ses.id },
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Bg),
+                border = androidx.compose.foundation.BorderStroke(1.dp, CardBorder)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${ses.kind} · ${fmt2.format(Date(ses.start))} · ${ses.segments.size}段 · 约${ses.durationSec()}秒" +
+                        if (ses.ended) "" else " · 记录中",
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(ses.fullDst().ifEmpty { ses.fullSrc() }, fontSize = 14.sp,
+                        color = Color(0xFF555566), maxLines = 2)
+                }
+            }
+        }
+        if (sessions.isNotEmpty()) EqualButtons(listOf("清空全文记录")) {
+            TranscriptStore.clear(ctx); transcriptVersion++
+            onStatus("全文记录已清空")
+        }
     }
     SectionCard("历史与收藏（${list.size}条）") {
         EqualButtons(listOf("全部", "只看收藏"), if (onlyFav) 1 else 0) { onlyFav = it == 1 }
@@ -954,6 +1271,178 @@ fun HistoryTab(store: Store, version: Int, onPick: (HistoryItem) -> Unit,
                     }
                 }
             }
+        }
+    }
+}
+
+
+/**
+ * 一键导出按钮组 v1.1.2 补充（Han 要求文本/OCR/字幕/语音都支持）：
+ * 分享Word/分享TXT/保存Word/保存TXT 四等分按钮。
+ * makeSections 在点击时取当前内容，空内容不导出并提示。
+ */
+@Composable
+fun ExportButtons(kind: String, title: String,
+                  makeSections: () -> List<Pair<String, String>>,
+                  onStatus: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var pendingSave by remember { mutableStateOf<String?>(null) }
+    fun sectionsOrNull(): List<Pair<String, String>>? {
+        val sec = makeSections().filter { it.second.isNotBlank() }
+        if (sec.isEmpty()) { onStatus("还没有可导出的内容，先翻译/识别出结果"); return null }
+        return sec
+    }
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val ext = pendingSave; pendingSave = null
+        if (uri != null && ext != null) {
+            val sec = sectionsOrNull() ?: return@rememberLauncherForActivityResult
+            try {
+                val bytes = if (ext == "docx") TranscriptExport.buildGenericDocx(title, sec)
+                    else TranscriptExport.buildGenericTxt(title, sec).toByteArray(Charsets.UTF_8)
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                onStatus("已保存${kind} " + if (ext == "docx") "Word 文档" else "TXT 文档")
+            } catch (e: Exception) { onStatus("保存失败：${e.message}") }
+        }
+    }
+    fun shareExport(ext: String) {
+        val sec = sectionsOrNull() ?: return
+        try {
+            val name = TranscriptExport.genericFileName(kind, ext)
+            val file = File(ctx.cacheDir, name)
+            if (ext == "docx") file.writeBytes(TranscriptExport.buildGenericDocx(title, sec))
+            else file.writeText(TranscriptExport.buildGenericTxt(title, sec), Charsets.UTF_8)
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                ctx, "${ctx.packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = if (ext == "docx")
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    else "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(send, "导出$kind"))
+        } catch (e: Exception) { onStatus("导出失败：${e.message}") }
+    }
+    Text("一键导出（Word 真 .docx / TXT，分享或保存到文件）",
+        fontSize = 13.sp, color = Color(0xFF666677))
+    EqualButtons(listOf("分享Word文档", "分享TXT文档"), 0) { i ->
+        shareExport(if (i == 0) "docx" else "txt")
+    }
+    EqualButtons(listOf("保存Word到文件", "保存TXT到文件")) { i ->
+        val ext = if (i == 0) "docx" else "txt"
+        if (sectionsOrNull() != null) {
+            pendingSave = ext
+            saveLauncher.launch(TranscriptExport.genericFileName(kind, ext))
+        }
+    }
+}
+
+/**
+ * 字幕/语音页导出 v1.1.2 补充：导最近一次全文记录，全文/分段切换；
+ * 还没记录时导当前一句。Word+TXT，分享+保存。
+ */
+@Composable
+fun SessionExportButtons(kind: String, liveSrc: String, liveDst: String,
+                         fromLang: String, toLang: String,
+                         onStatus: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf("full") }
+    EqualButtons(listOf("导出全文", "导出分段"),
+        if (mode == "full") 0 else 1) { mode = if (it == 0) "full" else "segments" }
+    ExportButtons(kind, "君语悦${kind}记录导出", makeSections = {
+        val session = TranscriptStore.list(ctx).firstOrNull { it.kind == kind }
+            ?: if (liveSrc.isNotBlank() || liveDst.isNotBlank()) {
+                val now = System.currentTimeMillis()
+                TranscriptSession(now, kind, now, now, true, fromLang, toLang,
+                    mutableListOf(TranscriptSegment(now, liveSrc, liveDst, fromLang, toLang)))
+            } else null
+        if (session == null || session.segments.isEmpty()) emptyList()
+        else if (mode == "full") listOf(
+            "原文全文（${session.segments.size}段）" to session.fullSrc(),
+            "译文全文" to session.fullDst())
+        else listOf("分段记录（${session.segments.size}段）" to
+            session.segments.mapIndexed { i, g ->
+                "[${TranscriptExport.relTime(session, g.time)}] 第${i + 1}段\n原文：${g.src}\n译文：${g.dst}"
+            }.joinToString("\n\n"))
+    }, onStatus = onStatus)
+}
+
+/**
+ * 全文记录详情 v1.1.2：全文/分段切换查看，导出 Word(.docx真格式)/TXT，
+ * 分享（系统分享选App）或保存到文件（系统文件选择器选位置）。
+ */
+@Composable
+fun TranscriptDetail(session: TranscriptSession, onBack: () -> Unit,
+                     onDelete: () -> Unit, onStatus: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf("full") } // full 全文 / segments 分段
+    var pendingSave by remember { mutableStateOf<Pair<String, String>?>(null) } // mode to ext
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val req = pendingSave; pendingSave = null
+        if (uri != null && req != null) {
+            try {
+                val bytes = if (req.second == "docx") TranscriptExport.buildDocx(session, req.first)
+                    else TranscriptExport.buildTxt(session, req.first).toByteArray(Charsets.UTF_8)
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                onStatus("已保存${if (req.first == "full") "全文" else "分段"} " +
+                    if (req.second == "docx") "Word 文档" else "TXT 文档")
+            } catch (e: Exception) {
+                onStatus("保存失败：${e.message}")
+            }
+        }
+    }
+    fun shareExport(m: String, ext: String) {
+        try {
+            val name = TranscriptExport.fileName(session, m, ext)
+            val file = File(ctx.cacheDir, name)
+            if (ext == "docx") file.writeBytes(TranscriptExport.buildDocx(session, m))
+            else file.writeText(TranscriptExport.buildTxt(session, m), Charsets.UTF_8)
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                ctx, "${ctx.packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = if (ext == "docx")
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    else "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, TranscriptExport.title(session))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(send, "导出全文记录"))
+        } catch (e: Exception) {
+            onStatus("导出失败：${e.message}")
+        }
+    }
+    SectionCard(TranscriptExport.title(session)) {
+        Text("${Langs.byCode(session.from).name} → ${Langs.byCode(session.to).name} · " +
+            "${session.segments.size}段 · 约${session.durationSec()}秒" +
+            if (session.ended) "" else " · 记录中（停止后更完整）",
+            fontSize = 13.sp, color = Color(0xFF666677))
+        EqualButtons(listOf("完整记录（全文）", "分段记录"),
+            if (mode == "full") 0 else 1) { mode = if (it == 0) "full" else "segments" }
+        val preview = if (mode == "full")
+            "【原文全文】\n${session.fullSrc()}\n\n【译文全文】\n${session.fullDst()}"
+        else session.segments.mapIndexed { i, g ->
+            "[${TranscriptExport.relTime(session, g.time)}] 第${i + 1}段\n原文：${g.src}\n译文：${g.dst}"
+        }.joinToString("\n\n").ifEmpty { "还没有记录到内容" }
+        Text(preview, fontSize = 15.sp, lineHeight = 24.sp)
+        Text("一键导出（当前看的是${if (mode == "full") "全文" else "分段"}，导出的就是这一份；" +
+            "Word 是真 .docx，Word/WPS 直接打开）",
+            fontSize = 13.sp, color = Color(0xFF666677), lineHeight = 20.sp)
+        EqualButtons(listOf("分享Word文档", "分享TXT文档"), 0) { i ->
+            shareExport(mode, if (i == 0) "docx" else "txt")
+        }
+        EqualButtons(listOf("保存Word到文件", "保存TXT到文件")) { i ->
+            val ext = if (i == 0) "docx" else "txt"
+            pendingSave = mode to ext
+            saveLauncher.launch(TranscriptExport.fileName(session, mode, ext))
+        }
+        EqualButtons(listOf("返回记录列表", "删除这条记录")) { i ->
+            if (i == 0) onBack() else onDelete()
         }
     }
 }
@@ -1199,7 +1688,8 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
     SectionCard("帮助说明") {
         Text(
             "文本：输入/粘贴/分享进来，点翻译。\n" +
-                "OCR：拍照或选图识别文字再翻译。\n" +
+                "文件导入：文本页下方「一键导入文件」选 TXT/Markdown/Word(.docx)/Excel(.xlsx)/PDF，本地解析提取文字→分段翻译→朗读原文/译文→一键导出Word/TXT。扫描件PDF没文字层点「扫描件OCR识别」逐页识别。\n" +
+                "OCR：拍照或选图识别文字再翻译。源语言选对识别更准（英语选英语、日语选日语）；自动检测会双模型投票。实时字幕框选区域贴紧字幕行、区域别太大，识别更准。\n" +
                 "字幕：选区域→开悬浮窗权限→开始实时字幕→录屏选整个屏幕→切到电影，全屏横屏自动适配。\n" +
                 "语音：没字幕只有声音时，英语/中文/日文模型已内置App开箱即用（听日语先在文本页「从」选日语）→开悬浮窗权限→开始语音字幕翻译→切到电影外放，自动识别翻译悬浮显示，断网也能用、不报错误码12。模型选择：本地模型（默认，离线识别+本机翻译）/线上模型（在线识别翻译），语音页和设置页都能切。下载/导入zip是模型损坏时的修复兜底，可测试、删除。\n" +
                 "Gemma本地：模型已打包进App，选Gemma本地引擎直接用（首次自动解压），不用下载不用Token，断网翻译；下载/导入是修复兜底。\n" +
@@ -1207,13 +1697,13 @@ fun SettingsTab(store: Store, engine: String, onEngine: (String) -> Unit,
                 "线上模型：点「线上模型」选免费引擎或国内外大模型（DeepSeek/通义/豆包/文心/混元/GLM/Kimi/MiniMax/OpenAI/Gemini/Claude），填Key、选模型、测试连接，保存后线上翻译就用它。\n" +
                 "API与MCP：设置→API与MCP打开开关（默认关），别的软件用局域网地址+Token调用翻译/OCR/模型清单，MCP配置可一键复制。\n" +
                 "按钮颜色/点击音效：设置里各12种，点选立即生效，音效可关。\n" +
-                "历史：点记录回填，星标收藏，可导出Anki。\n" +
+                "历史：点记录回填，星标收藏，可导出Anki。全文记录：实时字幕/语音翻译自动记完整过程，历史→全文记录看全文/分段，一键导出Word/TXT分享或保存。四页一键导出：文本页（原文+译文）、OCR页（识别文字+译文）、字幕/语音页（最近一次记录，导出全文/导出分段切换）都有分享Word/分享TXT/保存Word/保存TXT四按钮。\n" +
                 "快捷键（外接键盘）：Ctrl+T翻译，Ctrl+L版本。\n" +
                 "说明：手机沙盒不能像电脑版那样注入游戏取字，君语悦用屏幕识别替代，效果一样看译文。",
             fontSize = 14.sp, lineHeight = 23.sp
         )
         EqualButtons(listOf("联系作者 QQ 710013903", "检查更新")) { i ->
-            if (i == 0) onContact() else onStatus("当前 v1.1.1，已是最新（发布页有新版时会提示）")
+            if (i == 0) onContact() else onStatus("当前 v1.1.3，已是最新（发布页有新版时会提示）")
         }
     }
 }
