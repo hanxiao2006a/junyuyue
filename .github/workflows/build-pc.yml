@@ -44,7 +44,7 @@ jobs:
         run: node scripts/verify.js
 
       - name: 按 Electron ABI 重编译原生模块（vosk 的 ffi-napi）
-        run: npx electron-builder install-app-deps
+        run: node patch-libffi.js; npx electron-builder install-app-deps
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
